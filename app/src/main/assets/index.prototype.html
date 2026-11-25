@@ -978,8 +978,17 @@
   /* Scene picker (Settings > Scenes). */
   /* One row of four, so the Scenes tab is no taller than the others; a narrow
      phone gets two rows of bigger thumbnails (it has the height to spare). */
-  .scenegrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:12px}
-  @media (max-width:430px){ .scenegrid{grid-template-columns:repeat(2,minmax(0,1fr))} }
+  /* One row that scrolls sideways (four at a time), however many scenes
+     there are: the Scenes tab stays the same height. */
+  .scenegrid{display:grid;grid-auto-flow:column;grid-auto-columns:calc((100% - 30px)/4);gap:10px;margin:-6px -6px 6px;padding:6px 6px 8px;
+    overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity;scrollbar-width:thin}
+  .scenegrid .scenecard{scroll-snap-align:start}
+  .scenegrid{scrollbar-color:color-mix(in srgb,var(--ink) 22%,transparent) transparent}
+  .scenegrid::-webkit-scrollbar{height:5px}
+  .scenegrid::-webkit-scrollbar-track{background:transparent}
+  .scenegrid::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--ink) 22%,transparent);border-radius:3px}
+  .scenegrid::-webkit-scrollbar-button{display:none;width:0;height:0}
+  @media (max-width:430px){ .scenegrid{grid-auto-columns:calc((100% - 20px)/2.6)} }
   .scenecard{display:flex;flex-direction:column;gap:6px;padding:0;background:none;border:none;font:inherit;color:var(--ink);cursor:pointer;text-align:left}
   .scthumb{display:block;position:relative;aspect-ratio:16/10;border-radius:10px;overflow:hidden;border:1px solid var(--line);
     background:linear-gradient(160deg,var(--bg),var(--surface))}
@@ -1493,6 +1502,8 @@ var CSS = [
   ".scn .bfly{animation:scBfly ease-in-out infinite alternate}",
   "@keyframes scBfly{0%{transform:translate(0,0)}33%{transform:translate(70px,-40px)}66%{transform:translate(20px,-80px)}100%{transform:translate(110px,-20px)}}",
   ".scn .wing{animation:scWing .22s ease-in-out infinite alternate;transform-box:fill-box;transform-origin:center}",
+  ".scn .aur{animation:scAur 7s ease-in-out infinite alternate}",
+  "@keyframes scAur{from{opacity:.55}to{opacity:1}}",
   "@keyframes scWing{from{transform:scaleX(1)}to{transform:scaleX(.25)}}"
 ].join("\n");
 var cssDone = false;
@@ -1556,7 +1567,9 @@ function mount(host, id, opts){
       s.p = clamp(s.p);
       ctx.motion = !!s.motion && !ctx.thumb;
       svg.classList.toggle("still", !ctx.motion);
-      var key = Math.round(s.p*1000) + "|" + s.mode + "|" + s.running + "|" + ctx.motion;
+      // Fine-grained (1/50,000 of the day), so a long goal glides along each
+      // second instead of hopping every so often.
+      var key = Math.round(s.p*50000) + "|" + s.mode + "|" + s.running + "|" + ctx.motion;
       if(key === last) return;
       last = key; ctx.state = s;
       inst.update(s.p, s);
@@ -1579,6 +1592,63 @@ function measure(ctx){
   ctx.measured = true;
   ctx.view = {x0:x0, x1:800 + vw/2, vw:vw, k:Math.min(1, vw/1100), s:s, w:r.width, h:r.height};
   return changed;
+}
+
+/* ---------- falling layers (rain, snow) ----------
+   A pattern that repeats every (dx, dy) in the drawing, on its own <svg> on
+   top of the scene and moved as a whole by the GPU (a transform on the
+   element), so it falls at full speed without ever repainting the scene
+   under it. Its box reaches one step past the screen on the sides it comes
+   from and maps the drawing at exactly the scene's scale, so everything it
+   draws lies inside its own box. (Drawn outside its box instead, a tablet's
+   WebView cut it into slices and showed them in the wrong places.)
+   o: {seed, n (per 1600x(dy) band), dx, dy, dur (s per step), shape(r, x, y) -> path data, attrs}
+   Returns {show(opacity), fit(), reset(), destroy()}. */
+function makeFall(ctx, o){
+  var node = el("svg", {viewBox:"0 0 1600 900", preserveAspectRatio:"xMidYMid slice", "class":"scn scn-layer", "aria-hidden":"true", focusable:"false"});
+  var d = "", K = Math.ceil(900/o.dy);
+  for(var k = 0; k <= K; k++){
+    var r = rng(o.seed);   // the same pattern in every band, so the loop is seamless
+    for(var j = 0; j < o.n*1.2; j++){   // 2400 wide: covers ultra-wide screens too
+      var x = -400 + r()*2400 + o.dx*k, y = r()*o.dy + o.dy*k - o.dy;
+      d += o.shape(r, x, y);
+    }
+  }
+  el("path", Object.assign({d:d}, o.attrs), node);
+  if(!ctx.thumb) ctx.host.appendChild(node);
+  else { var g = el("g", null, ctx.svg); while(node.firstChild) g.appendChild(node.firstChild); node = g; }
+  var f = {anim:null, on:false};
+  f.fit = function(){
+    if(ctx.thumb) return;
+    var v = ctx.view, sc = v.s || 1, extra = Math.abs(o.dy)*sc + 12, side = Math.abs(o.dx)*sc + 12, y0 = 450 - v.h/sc/2, st = node.style;
+    st.top = (-extra).toFixed(1) + "px"; st.bottom = "auto"; st.height = (v.h + extra).toFixed(1) + "px";
+    // Falling leftward it needs room on the right, and the other way round.
+    var lx = o.dx < 0 ? 0 : -side;
+    st.left = lx.toFixed(1) + "px"; st.right = "auto"; st.width = (v.w + side).toFixed(1) + "px";
+    node.setAttribute("viewBox", [v.x0 + lx/sc, y0 - extra/sc, v.vw + side/sc, (v.h + extra)/sc].map(function(n){ return n.toFixed(2); }).join(" "));
+    node.setAttribute("preserveAspectRatio", "none");
+  };
+  f.show = function(op){
+    var on = op > .004;
+    node.style.opacity = op.toFixed(3);
+    if(on !== f.on){ f.on = on; node.style.display = on ? "" : "none"; }
+    if(ctx.thumb) return;
+    if(on && !f.anim && node.animate){
+      var sc = ctx.view.s || 1;   // one step of the pattern, in screen pixels at this size
+      f.anim = node.animate([{transform:"translate(0,0)"}, {transform:"translate(" + (o.dx*sc).toFixed(2) + "px," + (o.dy*sc).toFixed(2) + "px)"}],
+        {duration:o.dur*1000, iterations:Infinity});
+    }
+    if(f.anim){
+      if(!on){ f.anim.cancel(); f.anim = null; }
+      else if(ctx.motion && f.anim.playState === "paused") f.anim.play();
+      else if(!ctx.motion && f.anim.playState === "running") f.anim.pause();
+    }
+  };
+  // New size: refit, and restart the fall at the new pixel scale (on the next show()).
+  f.reset = function(){ if(f.anim){ f.anim.cancel(); f.anim = null; } f.fit(); };
+  f.destroy = function(){ if(f.anim) f.anim.cancel(); if(!ctx.thumb && node.parentNode) node.remove(); };
+  f.fit();
+  return f;
 }
 
 /* ============================================================
@@ -2217,65 +2287,21 @@ function buildRain(ctx){
     var v = ctx.view, k = v.k;
     front.setAttribute("d", poly(ground) + roundTree(v.x1 + 10*k, 930, 430*(.8 + .2*k), 160*k));
     // New size: restart the rain at the new pixel scale.
-    (typeof sheets === "undefined" ? [] : sheets).forEach(function(sh){ if(sh.anim){ sh.anim.cancel(); sh.anim = null; } fitSheet(sh); });
+    (typeof sheets === "undefined" ? [] : sheets).forEach(function(f){ f.reset(); });
   }
   layout();
 
-  // Rain: a light sheet and a heavy sheet, each a seamless falling loop. Each
-  // sheet is its own <svg> on top of the scene, moved as a whole by the GPU
-  // (a transform on the element), so falling rain never repaints the scene
-  // under it. Repainting the whole drawing 60 times a second is what made a
-  // tablet flicker in a downpour.
+  // Rain: a light sheet and a heavy sheet (see makeFall).
   var sheets = [];
   function sheet(seed, n, len, width, opacity, dur){
-    var top = el("svg", {viewBox:"0 0 1600 900", preserveAspectRatio:"xMidYMid slice", "class":"scn scn-layer", "aria-hidden":"true", focusable:"false"});
-    var d = "";
-    for(var k = 0; k <= 3; k++){
-      var r = rng(seed);   // the same streaks in every band, so the loop is seamless
-      for(var j = 0; j < n*1.2; j++){   // 2400 wide (was 2000): covers ultra-wide screens too
-        var dx = -400 + r()*2400 - 60*k, dy = r()*300 + 300*k - 300, ln = len*(.7 + r()*.6);
-        d += "M" + f1(dx) + " " + f1(dy) + "l" + f1(-ln*.2) + " " + f1(ln);
-      }
-    }
-    el("path", {d:d, stroke:"#d6dfe9", "stroke-width":width, "stroke-linecap":"round", opacity:opacity}, top);
-    if(!ctx.thumb) ctx.host.appendChild(top);
-    else { var g = el("g", null, svg); while(top.firstChild) g.appendChild(top.firstChild); top = g; }
-    var sh = {node:top, dur:dur*1000, anim:null, on:false};
-    sheets.push(sh);
-    fitSheet(sh);
-    return sh;
+    var f = makeFall(ctx, {seed:seed, n:n, dx:-60, dy:300, dur:dur,
+      shape:function(r, x, y){ var ln = len*(.7 + r()*.6); return "M" + f1(x) + " " + f1(y) + "l" + f1(-ln*.2) + " " + f1(ln); },
+      attrs:{stroke:"#d6dfe9", "stroke-width":width, "stroke-linecap":"round", fill:"none", opacity:opacity}});
+    sheets.push(f);
+    return f;
   }
-  // The sheet's box reaches one fall-step above (and, as rain slants, to the
-  // right of) the screen and maps the
-  // drawing at exactly the scene's scale, so everything it draws lies inside
-  // its own box. (Drawn outside the box instead, a tablet's WebView would cut
-  // the rain into slices and show them in the wrong places as it moved.)
-  function fitSheet(sh){
-    if(ctx.thumb) return;
-    var v = ctx.view, s = v.s || 1, extra = 300*s + 12, side = 60*s + 12, y0 = 450 - v.h/s/2, st = sh.node.style;
-    st.top = (-extra).toFixed(1) + "px"; st.bottom = "auto"; st.height = (v.h + extra).toFixed(1) + "px";
-    st.left = "0"; st.right = "auto"; st.width = (v.w + side).toFixed(1) + "px";
-    sh.node.setAttribute("viewBox", [v.x0, y0 - extra/s, v.vw + side/s, (v.h + extra)/s].map(function(n){ return n.toFixed(2); }).join(" "));
-    sh.node.setAttribute("preserveAspectRatio", "none");
-  }
-  function sheetShow(sh, o){
-    var on = o > .004;
-    sh.node.style.opacity = o.toFixed(3);
-    if(on !== sh.on){ sh.on = on; sh.node.style.display = on ? "" : "none"; }
-    if(ctx.thumb) return;
-    // The fall is one step of the repeating pattern (60 left, 300 down in the
-    // drawing), turned into screen pixels at the current size.
-    if(on && !sh.anim && sh.node.animate){
-      var s = ctx.view.s || 1;
-      sh.anim = sh.node.animate([{transform:"translate(0,0)"}, {transform:"translate(" + (-60*s).toFixed(2) + "px," + (300*s).toFixed(2) + "px)"}],
-        {duration:sh.dur, iterations:Infinity});
-    }
-    if(sh.anim){
-      if(!on){ sh.anim.cancel(); sh.anim = null; }
-      else if(ctx.motion && sh.anim.playState === "paused") sh.anim.play();
-      else if(!ctx.motion && sh.anim.playState === "running") sh.anim.pause();
-    }
-  }
+  function fitSheet(f){ f.fit(); }
+  function sheetShow(f, o){ f.show(o); }
   var lightRain = sheet(9, 45, 22, 1.1, .5, .55), heavyRain = sheet(19, 120, 36, 1.4, .65, .36);
   // Lightning: on its own layer above the scene (shown only during a strike),
   // flashed as a whole by the GPU, so a strike never repaints the scene.
@@ -2351,8 +2377,696 @@ function buildRain(ctx){
       sheetShow(lightRain, smooth(.05, .3, I));
       sheetShow(heavyRain, smooth(.45, 1, I));
     },
-    destroy:function(){ sheets.forEach(function(sh){ if(sh.anim) sh.anim.cancel(); if(sh.node.parentNode && !ctx.thumb) sh.node.remove(); }); sky2.remove(); },
+    destroy:function(){ sheets.forEach(function(f){ f.destroy(); }); sky2.remove(); },
     tones:function(){ var c = cur || {top:C.top[0], mid:C.mid[0], hor:C.hor[0], land:C.land[0]}; return [c.top, c.mid, c.hor, mix(c.hor, c.land, .6)]; }
+  };
+}
+
+/* ============================================================
+   Winter: a painted alpine village under a great snowy massif.
+   The mountains are real terrain (an eroded ridged heightfield,
+   rendered column by column with sunlight, cast shadows, rock on
+   the steep faces, forest below the treeline and haze with
+   distance); the village, spruces and snow are painted on top in
+   the same light. Each stage of the day is rendered once, and the
+   scene crossfades between them as you study: a clear morning with
+   alpenglow, a bright afternoon, a pink sunset, a moonlit snowy
+   night as the windows light up, and at your goal the northern
+   lights.
+   ============================================================ */
+var WinterArt = (function(){
+
+var GX = new Float32Array([1, -1, 0, 0, .7071, -.7071, .7071, -.7071]);
+var GZ = new Float32Array([0, 0, 1, -1, .7071, .7071, -.7071, -.7071]);
+function hashG(ix, iz, s){
+  var h = (Math.imul(ix, 374761393) + Math.imul(iz, 668265263) + Math.imul(s, 1274126177)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1103515245); h ^= h >>> 16;
+  return h & 7;
+}
+function hash01(ix, iz, s){
+  var h = (Math.imul(ix, 374761393) + Math.imul(iz, 668265263) + Math.imul(s, 1274126177)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1103515245); h ^= h >>> 16;
+  return (h >>> 0)/4294967296;
+}
+function perlin(x, z, s){
+  var ix = Math.floor(x), iz = Math.floor(z), fx = x - ix, fz = z - iz;
+  var u = fx*fx*fx*(fx*(fx*6 - 15) + 10), v = fz*fz*fz*(fz*(fz*6 - 15) + 10);
+  var a = hashG(ix, iz, s), b = hashG(ix + 1, iz, s), c = hashG(ix, iz + 1, s), d = hashG(ix + 1, iz + 1, s);
+  var n00 = GX[a]*fx + GZ[a]*fz, n10 = GX[b]*(fx - 1) + GZ[b]*fz, n01 = GX[c]*fx + GZ[c]*(fz - 1), n11 = GX[d]*(fx - 1) + GZ[d]*(fz - 1);
+  var p = n00 + (n10 - n00)*u, q = n01 + (n11 - n01)*u;
+  return p + (q - p)*v;
+}
+function ridged(x, z, oct){
+  var sum = 0, amp = .5, w = 1, f = 1, norm = 0;
+  for(var o = 0; o < oct; o++){
+    var n = 1 - Math.abs(perlin(x*f, z*f, o + 11)*1.4);
+    if(n < 0) n = 0;
+    n *= n; n *= w;
+    w = n*1.8; if(w > 1) w = 1;
+    sum += n*amp; norm += amp; amp *= .46; f *= 2.07;
+  }
+  return sum/norm;
+}
+function sm(a, b, v){ var t = (v - a)/(b - a); t = t < 0 ? 0 : t > 1 ? 1 : t; return t*t*(3 - 2*t); }
+
+// The land: a valley running away from us, walled by forested mountains,
+// ending at a great massif, with further ranges behind.
+function height(x, z){
+  // Warp the coordinates a little so ridges wander like real ones.
+  var wx = x + 700*perlin(x/3000, z/3000, 31), wz = z + 700*perlin(x/3000 + 5.2, z/3000 + 1.3, 32);
+  var vh = 760 + z*.13, ax = Math.abs(x)/vh;
+  // The walls sink toward the camera, so nothing is cut off at the near edge.
+  var walls = sm(.3, 2.2, ax)*(.15 + .85*sm(1400, 5200, z));
+  var massif = Math.exp(-(x*x)/(3900*3900))*sm(4800, 9000, z);
+  var far = sm(11000, 17000, z);
+  var amp = 1250*walls + 3400*massif + 1500*far*(1 - .5*massif);
+  var r = ridged(wx/3400, wz/3400, 6);
+  var h = amp*(.25 + .95*r);
+  h += 16*perlin(x/220, z/220, 3) + 30*walls*perlin(x/110, z/110, 5);
+  return h;
+}
+
+var F = 900, HOR = 455, CAMH = 240, ZN = 1350, ZF = 26000;
+// Heights for every screen column (u) and every distance step (log z).
+function terrainGrid(k, onDone){
+  var cols = Math.round(1600*k), ratio = k >= .5 ? 1.006 : 1.02, steps = Math.ceil(Math.log(ZF/ZN)/Math.log(ratio));
+  var Z = new Float32Array(steps); for(var j = 0; j < steps; j++) Z[j] = ZN*Math.pow(ratio, j);
+  var Hh = new Float32Array(cols*steps), c = 0;
+  (function chunk(){
+    var t0 = performance.now();
+    while(c < cols && performance.now() - t0 < 12){
+      var u = (c/k - 800)/F;
+      for(var j = 0; j < steps; j++) Hh[c*steps + j] = height(u*Z[j], Z[j]);
+      c++;
+    }
+    if(c < cols) setTimeout(chunk, 0); else onDone({k:k, cols:cols, steps:steps, Z:Z, H:Hh, ratio:ratio});
+  })();
+}
+// Cast shadows toward the sun, once (the sun's direction doesn't change).
+var L = (function(){ var x = -.82, y = .36, z = -.42, m = Math.hypot(x, y, z); return [x/m, y/m, z/m]; })();
+function sampleH(g, x, z){
+  if(z < ZN || z >= ZF) return -1e9;
+  var cf = (x/z*F + 800)*g.k, sf = Math.log(z/ZN)/Math.log(g.ratio);
+  var c0 = Math.floor(cf), s0 = Math.floor(sf);
+  if(c0 < 0 || c0 >= g.cols - 1 || s0 < 0 || s0 >= g.steps - 1) return -1e9;
+  var fc = cf - c0, fs = sf - s0, i = c0*g.steps + s0, H = g.H;
+  var a = H[i] + (H[i + 1] - H[i])*fs, b = H[i + g.steps] + (H[i + g.steps + 1] - H[i + g.steps])*fs;
+  return a + (b - a)*fc;
+}
+function shadows(g, onDone){
+  var S = g.S = new Float32Array(g.cols*g.steps), c = 0;
+  (function chunk(){
+  var t0 = performance.now();
+  for(; c < g.cols && performance.now() - t0 < 12; c++){
+    var u = (c/g.k - 800)/F;
+    for(var j = 0; j < g.steps; j++){
+      var z = g.Z[j], x = u*z, y = g.H[c*g.steps + j] + 4, lit = 1, d = 30;
+      for(var q = 0; q < 34 && lit > 0; q++){
+        var px = x + L[0]*d, py = y + L[1]*d, pz = z + L[2]*d;
+        var th = sampleH(g, px, pz);
+        if(th > py) lit = 0;
+        else if(th > py - 40) lit = Math.min(lit, (py - th)/40);
+        d *= 1.16;
+      }
+      S[c*g.steps + j] = lit;
+    }
+  }
+  if(c < g.cols) setTimeout(chunk, 0); else if(onDone) onDone(g);
+  })();
+}
+function mixc(a, b, t){ return [a[0] + (b[0] - a[0])*t, a[1] + (b[1] - a[1])*t, a[2] + (b[2] - a[2])*t]; }
+// Filmic tone curve (ACES fit): bright snow rolls off softly instead of
+// clipping to flat white.
+function aces(v){ return Math.max(0, Math.min(1, (v*(2.51*v + .03))/(v*(2.43*v + .59) + .14))); }
+function tone(c, light){ var e = light.exposure || 1; return [aces(c[0]*e), aces(c[1]*e), aces(c[2]*e)]; }
+// Paint the terrain into an ImageData for one lighting.
+// light: {sun:[r,g,b], sky:[r,g,b], fog:[r,g,b], fogAmt, alpen (0..1: only peaks lit), night}
+function paintTerrain(g, img, light, cFrom, cTo){
+  var W = img.width, Hpx = img.height, D = img.data, k = g.k, st = g.steps;
+  var snow = [.95, .97, 1], rock = [.19, .21, .26], forest = [.06, .11, .12];
+  for(var c = cFrom || 0; c < (cTo == null ? g.cols : Math.min(cTo, g.cols)); c++){
+    var u = (c/k - 800)/F, ybuf = Hpx, py = Hpx, pc = null, ptex = 0;
+    var cl = Math.max(0, c - 2), cr = Math.min(g.cols - 1, c + 2);
+    for(var j = 2; j < st - 2; j++){
+      var z = g.Z[j], i = c*st + j, h = g.H[i];
+      var ys = (HOR - (h - CAMH)*F/z)*k;
+      if(ys >= ybuf){ continue; }
+      var x = u*z;
+      var dxw = (cr - cl)/k*z/F, dHdx = (g.H[cr*st + j] - g.H[cl*st + j])/dxw;
+      var dHdz = (g.H[i + 2] - g.H[i - 2])/(g.Z[j + 2] - g.Z[j - 2]);
+      var nx = -dHdx, ny = 1, nz = -dHdz, nm = Math.sqrt(nx*nx + 1 + nz*nz); nx /= nm; ny /= nm; nz /= nm;
+      var slope = Math.sqrt(dHdx*dHdx + dHdz*dHdz);
+      // Soft "wrap" light, so faces turn from sun to shade gently.
+      var lam = (nx*L[0] + ny*L[1] + nz*L[2] + .2)/1.2; if(lam < 0) lam = 0;
+      var sh = g.S[i];
+      // Snow holds on gentler ground; coherent fields with streaky gullies.
+      var pn = perlin(x/260, z/260, 7), gully = perlin(x/110, z/110, 8);
+      var snowAmt = 1 - sm(1.55 + .5*pn + .4*gully, 2.5 + .5*pn, slope);
+      var alb = mixc(rock, snow, snowAmt);
+      var treeline = 840 + 240*perlin(x/700, z/700, 21);
+      var fo = (1 - sm(treeline - 140, treeline + 60, h))*(1 - sm(.95, 1.4, slope))*sm(40, 160, h);
+      if(fo > 0){ var fn = .5 + .5*perlin(x/45, z/45, 9); var fa = mixc(forest, snow, .12 + .3*fn*fn); alb = mixc(alb, fa, fo); }
+      var tex = (1 - snowAmt)*.22 + fo*.12;
+      // Low sun (alpenglow): only the high ground still catches it.
+      var lm = 1 - (light.alpen || 0)*(1 - sm(1100, 2500, h + 300*pn));
+      var sunK = lam*sh*lm, skyK = .5 + .42*ny;
+      var col = tone([alb[0]*(light.sun[0]*sunK + light.sky[0]*skyK), alb[1]*(light.sun[1]*sunK + light.sky[1]*skyK), alb[2]*(light.sun[2]*sunK + light.sky[2]*skyK)], light);
+      var ft = (1 - Math.exp(-(z - ZN)/light.fogDist))*light.fogAmt;
+      // Low-lying haze in the far valley.
+      ft = Math.min(1, ft + light.mist*Math.exp(-Math.max(0, h)/260)*sm(2500, 9000, z));
+      col = mixc(col, light.fog, ft);
+      if(pc === null){ pc = col; py = ys; ptex = tex; }
+      // Fill the newly visible rows, blending from this sample toward the
+      // previous one, with a fine texture on rock and forest (strata, needles).
+      var top = Math.max(0, Math.ceil(ys)), span = py - ys || 1;
+      for(var row = top; row < ybuf; row++){
+        var t = (row - ys)/span; if(t > 1) t = 1; if(t < 0) t = 0;
+        var tx = tex + (ptex - tex)*t, m = tx > .02 ? 1 + tx*perlin(c/4 + ft*9, row/1.6, 41) : 1;
+        var o = (row*W + c)*4;
+        D[o] = 255*Math.min(1, (col[0] + (pc[0] - col[0])*t)*m); D[o + 1] = 255*Math.min(1, (col[1] + (pc[1] - col[1])*t)*m); D[o + 2] = 255*Math.min(1, (col[2] + (pc[2] - col[2])*t)*m); D[o + 3] = 255;
+      }
+      if(top > 0 && ys > 0){   // soft skyline: the partly covered pixel above
+        var o2 = ((top - 1)*W + c)*4, cov = top - ys;
+        D[o2] = 255*col[0]; D[o2 + 1] = 255*col[1]; D[o2 + 2] = 255*col[2]; D[o2 + 3] = 255*cov;
+      }
+      ybuf = top; py = ys; pc = col; ptex = tex;
+    }
+  }
+}
+/* ---------- the painted foreground ----------
+   Everything here is drawn in the scene's 1600x900 units, lit by the same
+   light as the terrain: a surface's colour is its albedo times (sun x how
+   much it faces the sun + sky x how open it is to the sky), through the same
+   tone curve, then hazed with distance. */
+function mulberry(a){ return function(){ a |= 0; a = a + 0x6D2B79F5 | 0; var t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0)/4294967296; }; }
+function shadeC(alb, sunK, skyK, light, haze){
+  var c = tone([alb[0]*(light.sun[0]*sunK + light.sky[0]*skyK), alb[1]*(light.sun[1]*sunK + light.sky[1]*skyK), alb[2]*(light.sun[2]*sunK + light.sky[2]*skyK)], light);
+  if(haze) c = mixc(c, light.fog, haze);
+  return c;
+}
+function rgbs(c, a){ return a == null ? "rgb(" + Math.round(c[0]*255) + "," + Math.round(c[1]*255) + "," + Math.round(c[2]*255) + ")"
+  : "rgba(" + Math.round(c[0]*255) + "," + Math.round(c[1]*255) + "," + Math.round(c[2]*255) + "," + a + ")"; }
+var SNOW = [.95, .97, 1], NEEDLE = [.045, .085, .075], BARK = [.16, .1, .07], WOOD = [.2, .115, .065], WOOD2 = [.14, .085, .05], STONE = [.36, .35, .35], FRAME = [.72, .68, .6];
+
+// A snow-laden spruce, drawn the way the real thing grows: a dark ragged core,
+// then bough sprays from the top down, each side its own length and droop,
+// spaced unevenly, with snow resting in separate clumps (so dark needles show
+// between them). The sun is on the left: left sides lit, right in blue shade.
+function spruce(g, x, y, h, light, o){
+  var r = mulberry(o.seed), w = h*(.48 + r()*.1), hz = o.haze || 0, sn = o.snow == null ? 1 : o.snow;
+  var nLit = shadeC(NEEDLE, .7, .5, light, hz), nSh = shadeC(NEEDLE, .04, .42, light, hz), nCore = shadeC(NEEDLE, 0, .26, light, hz);
+  var sLit = shadeC(SNOW, .85, .62, light, hz), sSh = shadeC(SNOW, .06, .55, light, hz);
+  var lean = (r() - .5)*h*.025, cx = function(t){ return x + lean*(1 - t); };
+  // Tier positions: uneven, a little denser near the top.
+  var T = [0], tt = 0;
+  while(tt < 1){ tt += (.045 + r()*.05)*(h > 150 ? 1 : 1.5); T.push(Math.min(1, tt)); }
+  var N = T.length - 1;
+  g.fillStyle = rgbs(shadeC(BARK, .15, .35, light, hz)); g.fillRect(x - w*.03, y - h*.12, w*.06, h*.14);
+  // Core.
+  g.fillStyle = rgbs(nCore); g.beginPath(); g.moveTo(cx(0), y - h);
+  var i, t, yi, hw;
+  for(i = 1; i <= N; i++){ t = T[i]; yi = y - h + h*.95*t; hw = w/2*Math.pow(t, .95)*.7; g.lineTo(cx(t) + hw*(.75 + r()*.3), yi + h*.012); g.lineTo(cx(t) + hw*.45, yi - h*.008); }
+  g.lineTo(x + w*.06, y - h*.03); g.lineTo(x - w*.06, y - h*.03);
+  for(i = N; i >= 1; i--){ t = T[i]; yi = y - h + h*.95*t; hw = w/2*Math.pow(t, .95)*.7; g.lineTo(cx(t) - hw*.45, yi - h*.008); g.lineTo(cx(t) - hw*(.75 + r()*.3), yi + h*.012); }
+  g.closePath(); g.fill();
+  for(i = 0; i < N; i++){
+    var t0 = T[i], t1 = T[i + 1], c0 = cx(t0) + (r() - .5)*w*.02, yt = y - h + h*.95*t0 - (i ? h*.01 : 0), yb = y - h + h*.95*t1 + h*.015;
+    var dh = Math.max(2, yb - yt);
+    for(var s = -1; s <= 1; s += 2){
+      if(i > 1 && r() < .06) continue;   // the odd missing bough
+      var len = w/2*Math.pow(t1, .88)*(.7 + r()*.45), droop = dh*(.15 + r()*.45), tipY = yb + droop*.4;
+      var tipX = c0 + s*len, lit = s < 0;
+      // The spray of needles.
+      g.fillStyle = rgbs(lit ? mixc(nLit, nSh, r()*.3) : mixc(nSh, nLit, r()*.15));
+      g.beginPath(); g.moveTo(c0, yt);
+      g.quadraticCurveTo(c0 + s*len*.45, yt + dh*.3, tipX, tipY);
+      var px = tipX, py = tipY, sc = 2 + Math.floor(r()*2);
+      for(var k = 1; k <= sc; k++){
+        var nx = tipX - s*len*k/sc, ny = (k === sc ? yb - dh*.2 : yb - dh*(r()*.15));
+        g.quadraticCurveTo((px + nx)/2, Math.max(py, ny) + dh*(.15 + r()*.25), nx, ny);
+        px = nx; py = ny;
+      }
+      g.closePath(); g.fill();
+      // Needle tips.
+      for(k = 0; k < 3; k++){ var dx = c0 + s*len*(.2 + r()*.8), dy = yb + dh*(r()*.15), dl = dh*(.2 + r()*.35); g.beginPath(); g.moveTo(dx - dh*.1, dy - dh*.05); g.lineTo(dx + s*dh*.05, dy + dl); g.lineTo(dx + dh*.1, dy - dh*.05); g.closePath(); g.fill(); }
+      if(sn > 0){
+        // A blanket of snow along the top of the spray: from the trunk most of
+        // the way out, its underside lumpy where it sags between twigs.
+        if(r() < .05) continue;
+        var reach = .72 + r()*.24, ex = c0 + s*len*reach, ey = yt + (tipY - yt)*reach*.9 - dh*.06, th = dh*(.34 + r()*.22)*sn;
+        var sg2 = g.createLinearGradient(c0, 0, ex, 0);
+        if(lit){ sg2.addColorStop(0, rgbs(mixc(sLit, sSh, .2))); sg2.addColorStop(1, rgbs(sLit)); }
+        else { sg2.addColorStop(0, rgbs(mixc(sSh, sLit, .3))); sg2.addColorStop(1, rgbs(sSh)); }
+        g.fillStyle = sg2; g.beginPath(); g.moveTo(c0, yt - dh*.08);
+        g.quadraticCurveTo(c0 + s*len*reach*.5, yt + (ey - yt)*.35 - th*.55, ex, ey);
+        g.quadraticCurveTo(ex + s*th*.5, ey + th*.5, ex - s*th*.2, ey + th*.75);
+        var lobes = 2 + Math.floor(r()*3), lx2 = ex - s*th*.2, ly2 = ey + th*.75;
+        for(k = 1; k <= lobes; k++){
+          var f2 = 1 - k/lobes, nx2 = c0 + s*len*reach*f2, ny2 = yt + (ey - yt)*f2 + th*(.55 + r()*.3) - (k === lobes ? th*.4 : 0);
+          g.quadraticCurveTo((lx2 + nx2)/2, Math.max(ly2, ny2) + th*(.35 + r()*.35), nx2, ny2);
+          lx2 = nx2; ly2 = ny2;
+        }
+        g.closePath(); g.fill();
+      }
+    }
+  }
+  if(sn > 0){ g.fillStyle = rgbs(sLit); g.beginPath(); g.ellipse(cx(0) - w*.005, y - h + h*.012, w*.025, h*.01 + .8, 0, 0, Math.PI*2); g.fill(); }
+}
+
+// A wooden chalet seen three-quarters on: the gable toward us and one long
+// side running back (side: +1 to the right, -1 to the left). Log walls on a
+// stone base, a balcony, framed windows, a deep snowy roof and a chimney.
+// Returns its windows (for the lights at night) and its chimney top (smoke).
+function chalet(g, x, y, w, side, light, o){
+  var hz = o.haze || 0, r = mulberry(o.seed);
+  var hw = w/2, wallH = w*.44, rh = w*.3, D = w*(o.depth || .6), sk = .22;
+  var x0 = x - hw, x1 = x + hw, yt = y - wallH, ax = x, ay = yt - rh;
+  var bx = side*D, by = -D*sk;                     // the vector running back along the side
+  var cx = side > 0 ? x1 : x0;                     // the front corner of the visible side
+  var frontLit = .7, sideLit = side > 0 ? .12 : .95;
+  var wF = shadeC(WOOD, frontLit, .45, light, hz), wS = shadeC(WOOD, sideLit, .4, light, hz);
+  var wins = [];
+  function poly(pts, fill){ g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); for(var i = 1; i < pts.length; i++) g.lineTo(pts[i][0], pts[i][1]); g.closePath(); g.fillStyle = fill; g.fill(); }
+  function lerpP(a, b, t){ return [a[0] + (b[0] - a[0])*t, a[1] + (b[1] - a[1])*t]; }
+  // Side wall, with logs and a stone base.
+  var s0 = [cx, y], s1 = [cx + bx, y + by], s2 = [cx + bx, yt + by], s3 = [cx, yt];
+  poly([s0, s1, s2, s3], rgbs(wS));
+  g.strokeStyle = rgbs(mixc(wS, [0, 0, 0], .35)); g.lineWidth = Math.max(.6, w*.006);
+  for(var k = 1; k < 9; k++){ var tk = k/9, a = lerpP(s3, s0, tk), b = lerpP(s2, s1, tk); g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); }
+  var stoneS = shadeC(STONE, sideLit, .45, light, hz);
+  poly([lerpP(s3, s0, .78), lerpP(s2, s1, .78), s1, s0], rgbs(stoneS));
+  // Side windows (parallelograms in perspective).
+  for(var q = 0; q < 2; q++){
+    var u0 = .18 + q*.42, u1 = u0 + .2, v0 = .3, v1 = .62;
+    var p00 = lerpP(lerpP(s3, s2, u0), lerpP(s0, s1, u0), v0), p10 = lerpP(lerpP(s3, s2, u1), lerpP(s0, s1, u1), v0),
+        p11 = lerpP(lerpP(s3, s2, u1), lerpP(s0, s1, u1), v1), p01 = lerpP(lerpP(s3, s2, u0), lerpP(s0, s1, u0), v1);
+    poly([p00, p10, p11, p01], rgbs(shadeC(FRAME, sideLit, .4, light, hz)));
+    var i00 = lerpP(p00, p11, .12), i11 = lerpP(p00, p11, .88), i10 = lerpP(p10, p01, .12), i01 = lerpP(p10, p01, .88);
+    var glass = [i00, i10, i11, i01];
+    poly(glass, rgbs(mixc(shadeC([.08, .1, .14], .2, .9, light, hz), light.sky, .15)));
+    wins.push(glass);
+  }
+  // Front (gable) wall.
+  var f0 = [x0, y], f1 = [x1, y], f2 = [x1, yt], f3 = [ax, ay + rh*.08], f4 = [x0, yt];
+  poly([f0, f1, f2, f3, f4], rgbs(wF));
+  g.strokeStyle = rgbs(mixc(wF, [0, 0, 0], .3));
+  for(k = 1; k < 12; k++){ var yy = ay + (y - ay)*k/12; var half = yy < yt ? hw*(yy - ay)/(yt - ay) : hw; if(half <= 0) continue; g.beginPath(); g.moveTo(x - half, yy); g.lineTo(x + half, yy); g.stroke(); }
+  var stoneF = shadeC(STONE, frontLit, .5, light, hz);
+  poly([[x0, y - wallH*.22], [x1, y - wallH*.22], f1, f0], rgbs(stoneF));
+  // A few stones picked out on the base.
+  g.fillStyle = rgbs(mixc(stoneF, [0, 0, 0], .25));
+  for(k = 0; k < 7; k++){ var sx = x0 + (k + .5)/7*w + (r() - .5)*w*.04, sy = y - wallH*(.05 + r()*.12); g.beginPath(); g.ellipse(sx, sy, w*.03, wallH*.025, 0, 0, Math.PI*2); g.fill(); }
+  // Front windows and the gable window, with a balcony under it.
+  function win(wx, wy, ww, wh){
+    g.fillStyle = rgbs(shadeC(FRAME, frontLit, .5, light, hz)); g.fillRect(wx - ww*.12, wy - wh*.1, ww*1.24, wh*1.2);
+    var gp = [[wx, wy], [wx + ww, wy], [wx + ww, wy + wh], [wx, wy + wh]];
+    poly(gp, rgbs(mixc(shadeC([.08, .1, .14], .2, .9, light, hz), light.sky, .15)));
+    g.fillStyle = rgbs(shadeC(FRAME, frontLit, .5, light, hz)); g.fillRect(wx + ww*.46, wy, ww*.08, wh); g.fillRect(wx, wy + wh*.46, ww, wh*.08);
+    // Snow on the sill.
+    g.fillStyle = rgbs(shadeC(SNOW, .8, .6, light, hz)); g.fillRect(wx - ww*.16, wy + wh*1.08, ww*1.32, Math.max(1.2, wh*.08));
+    wins.push(gp);
+  }
+  var ww = w*.15, wh = wallH*.27;
+  win(x - hw*.62, yt + wallH*.24, ww, wh); win(x + hw*.62 - ww, yt + wallH*.24, ww, wh);
+  win(x - ww*.45, ay + rh*.42, ww*.9, rh*.34);
+  var by0 = yt - rh*.02;
+  g.fillStyle = rgbs(shadeC(WOOD2, frontLit, .4, light, hz)); g.fillRect(x - hw*.55, by0, hw*1.1, wallH*.035);
+  g.fillRect(x - hw*.55, by0 - wallH*.16, hw*1.1, wallH*.025);
+  for(k = 0; k <= 10; k++) g.fillRect(x - hw*.55 + k*hw*.11 - w*.004, by0 - wallH*.16, w*.008, wallH*.16);
+  g.fillStyle = rgbs(shadeC(SNOW, .8, .6, light, hz)); g.fillRect(x - hw*.57, by0 - wallH*.175, hw*1.14, Math.max(1.2, wallH*.03));
+  // The roof: the side plane we can see, then the snow on it and on the gable edges.
+  var ov = w*.17, fw = w*.14, len = Math.hypot(bx, by);
+  var fx = -bx/len*fw, fy = -by/len*fw;          // overhang toward us
+  var eave = [cx + side*ov, yt + ov*.35], ap = [ax, ay];
+  var P1 = [ap[0] + fx, ap[1] + fy], P2 = [eave[0] + fx, eave[1] + fy], P3 = [eave[0] + bx*1.06, eave[1] + by*1.06], P4 = [ap[0] + bx*1.06, ap[1] + by*1.06];
+  var snowT = w*.085;
+  // Fascia under the snow.
+  var fas = rgbs(shadeC(WOOD2, .3, .35, light, hz));
+  poly([P1, P2, [P2[0], P2[1] + snowT*.9], [P1[0], P1[1] + snowT*.9]], fas);
+  var other = [cx === x1 ? x0 - ov : x1 + ov, yt + ov*.35];
+  var O1 = [other[0] + fx, other[1] + fy];
+  poly([P1, O1, [O1[0], O1[1] + snowT*.9], [P1[0], P1[1] + snowT*.9]], fas);
+  // Snow on the roof plane: lit, with its thick front edge.
+  poly([[P1[0], P1[1] - snowT*.6], [P2[0], P2[1] - snowT*.4], [P3[0], P3[1] - snowT*.4], [P4[0], P4[1] - snowT*.6]], rgbs(shadeC(SNOW, .92, .65, light, hz)));
+  poly([[P1[0], P1[1] - snowT*.6], [P2[0], P2[1] - snowT*.4], [P2[0], P2[1] + snowT*.35], [P1[0], P1[1] + snowT*.2]], rgbs(shadeC(SNOW, .55, .6, light, hz)));
+  poly([[P1[0], P1[1] - snowT*.6], [O1[0], O1[1] - snowT*.3], [O1[0], O1[1] + snowT*.35], [P1[0], P1[1] + snowT*.2]], rgbs(shadeC(SNOW, side > 0 ? .9 : .25, .6, light, hz)));
+  // Rounded drifts hanging over the eave corners.
+  g.fillStyle = rgbs(shadeC(SNOW, .55, .6, light, hz));
+  [P2, O1].forEach(function(p){ g.beginPath(); g.ellipse(p[0], p[1] + snowT*.05, snowT*.9, snowT*.55, 0, 0, Math.PI*2); g.fill(); });
+  // Chimney on the roof plane, toward the back.
+  var cb = lerpP(lerpP(P1, P4, .55), lerpP(P2, P3, .55), .35), chW = w*.07, chH = w*.16;
+  poly([[cb[0] - chW/2, cb[1]], [cb[0] + chW/2, cb[1]], [cb[0] + chW/2, cb[1] - chH], [cb[0] - chW/2, cb[1] - chH]], rgbs(shadeC(STONE, .6, .45, light, hz)));
+  g.fillStyle = rgbs(shadeC(SNOW, .85, .65, light, hz)); g.beginPath(); g.ellipse(cb[0], cb[1] - chH, chW*.75, chW*.28, 0, 0, Math.PI*2); g.fill();
+  // Snow banked against the walls, so the house sits in the snow.
+  var bank = shadeC(SNOW, .8, .62, light, hz), bankS = shadeC(SNOW, .12, .55, light, hz);
+  g.fillStyle = rgbs(bank);
+  g.beginPath(); g.moveTo(x0 - w*.06, y + w*.012);
+  for(k = 0; k <= 8; k++){ var bxk = x0 - w*.06 + (w*1.12)*k/8; g.quadraticCurveTo(bxk - w*.07, y - wallH*(.06 + r()*.08), bxk, y - wallH*.02); }
+  g.lineTo(x1 + w*.06, y + w*.03); g.closePath(); g.fill();
+  g.fillStyle = rgbs(side > 0 ? bankS : bank);
+  g.beginPath(); g.moveTo(cx, y - wallH*.03);
+  for(k = 1; k <= 6; k++){ var pk = lerpP(s0, s1, k/6); g.quadraticCurveTo(pk[0] - bx/12, pk[1] - wallH*(.06 + r()*.08), pk[0], pk[1] - wallH*.02); }
+  g.lineTo(s1[0], s1[1] + w*.02); g.lineTo(cx, y + w*.02); g.closePath(); g.fill();
+  return {wins:wins, smoke:[cb[0], cb[1] - chH - chW*.3]};
+}
+
+function groundY(x){ return 650 - 46*Math.exp(-Math.pow((x - 260)/320, 2)) + 12*Math.sin(x/170) + 8*Math.sin(x/61 + 1); }
+function frontY(x){ return 770 + .055*x + 14*Math.sin(x/240 + .5) - 30*Math.exp(-Math.pow((x - 120)/220, 2)); }
+// Soft blue shadow cast on the snow to the right (the sun is on the left).
+function castShadow(g, x, y, w, len, light, a){
+  g.save();
+  if("filter" in g) g.filter = "blur(" + Math.max(1, w*.08).toFixed(1) + "px)";
+  g.fillStyle = rgbs(shadeC(SNOW, 0, .55, light), a);
+  g.beginPath(); g.ellipse(x + len*.5, y + w*.06, len*.55, w*.12, -.05, 0, Math.PI*2); g.fill();
+  g.restore();
+}
+function bush(g, x, y, s, light, seed){
+  var r = mulberry(seed);
+  g.strokeStyle = rgbs(shadeC([.2, .14, .1], .4, .5, light)); g.lineCap = "round";
+  (function branch(px, py, ang, len, wd, d){
+    var ex = px + Math.cos(ang)*len, ey = py + Math.sin(ang)*len;
+    g.lineWidth = wd; g.beginPath(); g.moveTo(px, py); g.lineTo(ex, ey); g.stroke();
+    if(d > 0){ var n = 2 + (r() < .5 ? 1 : 0); for(var i = 0; i < n; i++) branch(ex, ey, ang + (r() - .5)*1.2, len*(.6 + r()*.2), wd*.65, d - 1); }
+    else if(r() < .6){ g.fillStyle = rgbs(shadeC(SNOW, .8, .6, light)); g.beginPath(); g.ellipse(ex, ey - 1, wd*2.2, wd*1.2, 0, 0, Math.PI*2); g.fill(); }
+  })(x, y, -Math.PI/2, 26*s, 3.2*s, 4);
+  for(var k = 0; k < 4; k++){ var a = -Math.PI/2 + (r() - .5)*1.6; }
+}
+function fence(g, pts, light, hz){
+  var post = rgbs(shadeC(WOOD2, .55, .45, light, hz)), rail = rgbs(shadeC(WOOD2, .4, .45, light, hz)), sn = rgbs(shadeC(SNOW, .85, .62, light, hz));
+  g.lineCap = "round";
+  [[-26, 3.2], [-13, 2.8]].forEach(function(rl){
+    g.strokeStyle = rail; g.lineWidth = rl[1]; g.beginPath();
+    pts.forEach(function(p, i){ if(i) g.lineTo(p[0], p[1] + rl[0]*p[2]); else g.moveTo(p[0], p[1] + rl[0]*p[2]); }); g.stroke();
+    g.strokeStyle = sn; g.lineWidth = rl[1]*.7; g.beginPath();
+    pts.forEach(function(p, i){ var yy = p[1] + rl[0]*p[2] - rl[1]*.7; if(i) g.lineTo(p[0], yy); else g.moveTo(p[0], yy); }); g.stroke();
+  });
+  pts.forEach(function(p){
+    var s = p[2];
+    g.fillStyle = post; g.fillRect(p[0] - 2.6*s, p[1] - 34*s, 5.2*s, 36*s);
+    g.fillStyle = sn; g.beginPath(); g.ellipse(p[0], p[1] - 34*s, 4.2*s, 2.2*s, 0, 0, Math.PI*2); g.fill();
+  });
+}
+function paintScene(g, light){
+  var out = {wins:[], smoke:[]};
+  // The village's snowy ground.
+  var grd = g.createLinearGradient(0, 600, 0, 900);
+  grd.addColorStop(0, rgbs(shadeC(SNOW, .75, .62, light, .3))); grd.addColorStop(1, rgbs(shadeC(SNOW, .7, .6, light, .05)));
+  g.fillStyle = grd; g.beginPath(); g.moveTo(-20, 900);
+  for(var x = -20; x <= 1620; x += 10) g.lineTo(x, groundY(x));
+  g.lineTo(1620, 900); g.closePath(); g.fill();
+  // Mist lying along the valley floor behind the village (softens the join).
+  var mg = g.createLinearGradient(0, 560, 0, 668);
+  mg.addColorStop(0, rgbs(light.fog, 0)); mg.addColorStop(.6, rgbs(light.fog, .55)); mg.addColorStop(1, rgbs(light.fog, 0));
+  g.fillStyle = mg; g.fillRect(-20, 560, 1640, 108);
+  // A band of forest along the back of the village.
+  var r = mulberry(77);
+  for(x = -10; x < 1620; x += 9 + r()*14){
+    if(x > 690 && x < 760 && r() < .7) continue;
+    var hh = 26 + r()*34; spruce(g, x, groundY(x) + 4, hh, light, {seed:1000 + Math.round(x), snow:1, haze:.42});
+  }
+  function house(cx, cy, w, side, hz, seed, depth){
+    castShadow(g, cx, cy, w, w*1.1, light, .35);
+    var h = chalet(g, cx, cy, w, side, light, {haze:hz, seed:seed, depth:depth});
+    out.wins.push({wins:h.wins, w:w}); out.smoke.push(h.smoke);
+  }
+  function tree(tx, ty, th, hz, seed){ castShadow(g, tx, ty, th*.42, th*.7, light, .3); spruce(g, tx, ty, th, light, {seed:seed, snow:1, haze:hz}); }
+  // Far houses and trees, then nearer ones.
+  house(560, 668, 70, 1, .3, 11, .7); house(712, 656, 60, 1, .36, 12, .7); house(905, 652, 58, -1, .38, 13, .7);
+  tree(640, 664, 120, .28, 21); tree(820, 654, 140, .3, 22); tree(1000, 668, 112, .28, 23); tree(470, 694, 150, .22, 24);
+  house(1110, 702, 122, -1, .16, 14, .75); tree(1200, 690, 170, .18, 25);
+  house(330, 708, 172, 1, .08, 15, .8);
+  house(1335, 738, 196, -1, .06, 16, .8);
+  tree(180, 724, 250, .07, 26); tree(560, 738, 210, .07, 27); tree(905, 762, 300, .04, 28); tree(1515, 766, 330, .04, 29);
+  // The near slope of snow.
+  var fg = g.createLinearGradient(0, 740, 0, 900);
+  fg.addColorStop(0, rgbs(shadeC(SNOW, .85, .62, light))); fg.addColorStop(1, rgbs(shadeC(SNOW, .7, .64, light)));
+  g.fillStyle = fg; g.beginPath(); g.moveTo(-20, 900);
+  for(x = -20; x <= 1620; x += 10) g.lineTo(x, frontY(x));
+  g.lineTo(1620, 900); g.closePath(); g.fill();
+  // Soft blue hollows in the snow.
+  g.save(); if("filter" in g) g.filter = "blur(6px)";
+  g.fillStyle = rgbs(shadeC(SNOW, .15, .55, light), .45);
+  [[420, 840, 160, 10], [980, 880, 220, 12], [1300, 870, 160, 9], [700, 812, 120, 7]].forEach(function(e){ g.beginPath(); g.ellipse(e[0], e[1], e[2], e[3], 0, 0, Math.PI*2); g.fill(); });
+  g.restore();
+  // Sled tracks running up toward the village.
+  g.strokeStyle = rgbs(shadeC(SNOW, .2, .55, light), .55); g.lineWidth = 2.4;
+  [-14, 14].forEach(function(off){ g.beginPath(); for(var s2 = 0; s2 <= 1.0001; s2 += .05){ var tx = 1010 - 260*s2 + Math.sin(s2*3)*50 + off*(1 - s2*.7), ty = 905 - (905 - frontY(760))*Math.pow(s2, .85); if(s2) g.lineTo(tx, ty); else g.moveTo(tx, ty); } g.stroke(); });
+  // Fences.
+  var f1 = []; for(var i = 0; i < 16; i++){ var fx = 140 + i*34; f1.push([fx, frontY(fx) - 2 + i*.4, .85 + i*.01]); }
+  fence(g, f1, light, 0);
+  var f2 = []; for(i = 0; i < 15; i++){ var fx2 = 1030 + i*40; f2.push([fx2, frontY(fx2) + 26, 1 + i*.02]); }
+  fence(g, f2, light, 0);
+  // Snowy rocks and bare bushes at the front left.
+  g.fillStyle = rgbs(shadeC(STONE, .5, .45, light));
+  [[120, 842, 60, 30], [190, 852, 44, 22]].forEach(function(e){ g.beginPath(); g.ellipse(e[0], e[1], e[2], e[3], 0, 0, Math.PI*2); g.fill(); });
+  g.fillStyle = rgbs(shadeC(SNOW, .9, .62, light));
+  [[112, 826, 62, 22], [186, 842, 44, 16]].forEach(function(e){ g.beginPath(); g.ellipse(e[0], e[1], e[2], e[3], 0, 0, Math.PI*2); g.fill(); });
+  bush(g, 300, 860, 1.1, light, 5); bush(g, 360, 872, .8, light, 6); bush(g, 640, 880, .9, light, 7);
+  // Big framing spruces.
+  tree(36, 910, 640, 0, 31); tree(165, 905, 460, 0, 32); tree(1590, 912, 690, 0, 33); tree(1455, 908, 470, 0, 34);
+  return out;
+}
+
+return {terrainGrid:terrainGrid, shadows:shadows, paintTerrain:paintTerrain, paintScene:paintScene, shadeC:shadeC};
+})();
+
+// The light at each stage of the day: morning, afternoon, sunset, a moonlit
+// night, and the night of the northern lights.
+var WINTER_LIGHTS = [
+ {sun:[1.45, 1.1, .85], sky:[.48, .6, .92], fog:[.82, .85, .93], fogDist:12000, fogAmt:.75, mist:.4, alpen:.45, exposure:1.12},
+ {sun:[1.35, 1.25, 1.12], sky:[.5, .64, .95], fog:[.78, .86, .96], fogDist:13000, fogAmt:.7, mist:.3, alpen:0, exposure:1.12},
+ {sun:[1.7, .78, .55], sky:[.42, .38, .68], fog:[.86, .66, .72], fogDist:11000, fogAmt:.7, mist:.45, alpen:1, exposure:1.1},
+ {sun:[.32, .42, .7], sky:[.12, .17, .36], fog:[.13, .18, .36], fogDist:11000, fogAmt:.7, mist:.35, alpen:0, exposure:1.2},
+ {sun:[.22, .4, .42], sky:[.09, .16, .27], fog:[.08, .16, .27], fogDist:11000, fogAmt:.7, mist:.3, alpen:0, exposure:1.25}
+];
+// Which stage shows at a given progress ([p, stage]); between stops it crossfades.
+var WINTER_STOPS = [[0, 0], [.22, 1], [.42, 2], [.6, 3], [.86, 3], [1, 4]];
+var WINTER_SKY = [
+ {p:0,   top:"#4f86d6", mid:"#8fbaea", hor:"#f4cfb0", cloud:"#f7c0a8"},
+ {p:.22, top:"#2f78d8", mid:"#7db6ef", hor:"#d8ebfb", cloud:"#ffffff"},
+ {p:.42, top:"#5a5aa8", mid:"#d58fb0", hor:"#ffb48a", cloud:"#ff9a8a"},
+ {p:.52, top:"#1f2a62", mid:"#4a4d92", hor:"#8a78b4", cloud:"#5a5a8a"},
+ {p:.6,  top:"#0a1238", mid:"#16285e", hor:"#2c4486", cloud:"#2a3666"},
+ {p:.86, top:"#0a1238", mid:"#172a60", hor:"#2e4688", cloud:"#2a3666"},
+ {p:1,   top:"#050d22", mid:"#0b2440", hor:"#17405a", cloud:"#10263a"}
+];
+function winterStage(p){
+  for(var i = 1; i < WINTER_STOPS.length; i++){
+    var a = WINTER_STOPS[i - 1], b = WINTER_STOPS[i];
+    if(p <= b[0]) return {i:a[1], j:b[1], t:smooth(0, 1, (p - a[0])/((b[0] - a[0]) || 1))};
+  }
+  return {i:4, j:4, t:0};
+}
+/* The painted land is rendered once per resolution and shared by every
+   mount (the thumbnail, a crossfade). Rendering runs in small slices
+   between frames, the stage on screen first, so nothing ever stalls. */
+var winterCache = {};
+function winterCacheFor(k){
+  var key = k.toFixed(2), c = winterCache[key];
+  if(c) return c;
+  c = winterCache[key] = {k:k, frames:[], queue:[], busy:false, listeners:[], grid:null, out:null};
+  WinterArt.terrainGrid(k, function(g){ WinterArt.shadows(g, function(){ c.grid = g; winterPump(c); }); });
+  return c;
+}
+function winterWant(c, want){
+  want.forEach(function(i){ var q = c.queue.indexOf(i); if(q >= 0) c.queue.splice(q, 1); if(!c.frames[i]) c.queue.unshift(i); });
+  for(var i = 0; i < WINTER_LIGHTS.length; i++) if(!c.frames[i] && c.queue.indexOf(i) < 0) c.queue.push(i);
+  if(c.grid) winterPump(c);
+}
+function winterPump(c){
+  while(c.queue.length && c.frames[c.queue[0]]) c.queue.shift();
+  if(c.busy || !c.queue.length) return;
+  var i = c.queue.shift(), g = c.grid;
+  c.busy = true;
+  var cv = document.createElement("canvas"); cv.width = Math.round(1600*c.k); cv.height = Math.round(900*c.k);
+  var cx = cv.getContext("2d"), img = cx.createImageData(cv.width, cv.height), col = 0, light = WINTER_LIGHTS[i];
+  (function chunk(){
+    var t0 = performance.now();
+    while(col < g.cols && performance.now() - t0 < 10){ WinterArt.paintTerrain(g, img, light, col, col + 24); col += 24; }
+    if(col < g.cols){ setTimeout(chunk, 0); return; }
+    cx.putImageData(img, 0, 0);
+    setTimeout(function(){
+      cx.setTransform(c.k, 0, 0, c.k, 0, 0);
+      var out = WinterArt.paintScene(cx, light);
+      if(!c.out) c.out = out;
+      c.frames[i] = cv; c.busy = false;
+      c.listeners = c.listeners.filter(function(fn){ return fn(i) !== false; });
+      winterPump(c);
+    }, 0);
+  })();
+}
+
+function buildWinter(ctx){
+  var svg = ctx.svg, R = rng(1301);
+  var sky = ctx.grad("linearGradient", "sky", {x1:0, y1:0, x2:0, y2:1}, [{offset:0}, {offset:.62}, {offset:1}]);
+  var sunG = ctx.grad("radialGradient", "sunglow", null, [{offset:0, "stop-opacity":.7}, {offset:.3, "stop-opacity":.22}, {offset:1, "stop-opacity":0}]);
+  ctx.grad("radialGradient", "moonglow", null, [{offset:0, "stop-color":"#e6ecff", "stop-opacity":.45}, {offset:1, "stop-color":"#e6ecff", "stop-opacity":0}]);
+  ctx.grad("radialGradient", "win", null, [{offset:0, "stop-color":"#ffc870", "stop-opacity":.55}, {offset:1, "stop-color":"#ff9a3c", "stop-opacity":0}]);
+  ctx.grad("linearGradient", "aurA", {x1:0, y1:1, x2:0, y2:0}, [{offset:0, "stop-color":"#8affcf", "stop-opacity":.8}, {offset:.3, "stop-color":"#3fe0a0", "stop-opacity":.45}, {offset:1, "stop-color":"#9a6cff", "stop-opacity":0}]);
+  ctx.grad("linearGradient", "aurB", {x1:0, y1:1, x2:0, y2:0}, [{offset:0, "stop-color":"#b8ffe6", "stop-opacity":.55}, {offset:.45, "stop-color":"#40c8b0", "stop-opacity":.25}, {offset:1, "stop-color":"#c070ff", "stop-opacity":0}]);
+  var cloudG = ctx.grad("linearGradient", "cloud", {x1:0, y1:0, x2:1, y2:0}, [{offset:0, "stop-opacity":0}, {offset:.5, "stop-opacity":.85}, {offset:1, "stop-opacity":0}]);
+  var mm = el("mask", {id:ctx.id("moonmask")}, ctx.defs);
+  el("circle", {cx:0, cy:0, r:30, fill:"#fff"}, mm); el("circle", {cx:13, cy:-8, r:27, fill:"#000"}, mm);
+
+  // The sky, behind the painted land.
+  el("rect", {width:W, height:H, fill:ctx.url("sky")}, svg);
+  var stars = el("g", null, svg);
+  for(var i = 0; i < 180; i++){
+    var c = el("circle", {cx:f1(R()*W), cy:f1(R()*440), r:(.5 + R()*R()*1.7).toFixed(2), fill:"#fff", "class":"tw"}, stars);
+    c.style.animationDelay = (-R()*3.2).toFixed(2) + "s"; c.style.animationDuration = (2 + R()*3).toFixed(2) + "s";
+  }
+  // The northern lights: curtains of glowing rays, brightest at their lower
+  // edge, each ray its own height, the curtain fading out at its ends.
+  ctx.grad("linearGradient", "ray", {x1:0, y1:1, x2:0, y2:0}, [{offset:0, "stop-color":"#a6ffd8", "stop-opacity":.95}, {offset:.12, "stop-color":"#4dffa8", "stop-opacity":.7}, {offset:.55, "stop-color":"#2ad69a", "stop-opacity":.28}, {offset:1, "stop-color":"#8a5cff", "stop-opacity":0}]);
+  ctx.grad("linearGradient", "rayB", {x1:0, y1:1, x2:0, y2:0}, [{offset:0, "stop-color":"#d6b8ff", "stop-opacity":.7}, {offset:.2, "stop-color":"#a070ff", "stop-opacity":.45}, {offset:1, "stop-color":"#6a40ff", "stop-opacity":0}]);
+  ctx.grad("radialGradient", "aurglow", null, [{offset:0, "stop-color":"#40ffa0", "stop-opacity":.22}, {offset:1, "stop-color":"#40ffa0", "stop-opacity":0}]);
+  var aurora = el("g", {opacity:0}, svg);
+  el("ellipse", {cx:820, cy:150, rx:820, ry:190, fill:ctx.url("aurglow")}, aurora);
+  [[150, 190, "ray", 0, 46, 60, 1150], [95, 140, "rayB", 1, 60, 700, 1560], [190, 160, "ray", 2, 38, 380, 1500]].forEach(function(a){
+    var g = el("g", {"class":"sway"}, aurora); g.style.animationDuration = a[4] + "s"; g.style.animationDelay = (-a[3]*9) + "s";
+    var inner = el("g", {"class":"aur"}, g); inner.style.animationDelay = (-a[3]*2.3) + "s";
+    var nz = noise1(600 + a[3]), x0 = a[5], x1 = a[6];
+    for(var x = x0; x <= x1; x += 6){
+      var u = (x - x0)/(x1 - x0), edge = Math.pow(Math.sin(u*Math.PI), .7);
+      var yb = a[0] + 45*Math.sin(x/210 + a[3]*1.9) + 22*(nz(x/60) - .5);
+      var hh = a[1]*(.45 + .75*nz(x/26 + 5))*edge;
+      if(hh < 8) continue;
+      el("rect", {x:f1(x), y:f1(yb - hh), width:6.6, height:f1(hh), fill:ctx.url(a[2]), opacity:(.45 + .55*nz(x/11 + 2))*edge}, inner);
+    }
+  });
+  var sunAt = el("g", null, svg); el("circle", {r:380, fill:ctx.url("sunglow")}, sunAt);
+  var moon = el("g", null, svg);
+  el("circle", {r:120, fill:ctx.url("moonglow")}, moon);
+  el("circle", {r:30, fill:"#f4f1e6", mask:ctx.url("moonmask")}, moon);
+  var wisps = el("g", null, svg);
+  [[150, 110, 380, 14, 0], [1250, 150, 420, 12, 1], [420, 195, 300, 9, 2], [1080, 80, 260, 8, 3], [1460, 230, 280, 9, 4], [80, 250, 260, 8, 5]].forEach(function(wd){
+    var g = el("g", {"class":"drift"}, wisps); g.style.animationDuration = (520 + wd[4]*70) + "s"; g.style.animationDelay = (-R()*500).toFixed(0) + "s";
+    var inner = el("g", {transform:"translate(" + (wd[0] - 800) + " 0)"}, g);
+    el("path", {d:blob(0, wd[1], [[0, 0, wd[2]/2, wd[3]], [wd[2]*.18, -wd[3]*.6, wd[2]*.3, wd[3]*.7], [-wd[2]*.2, wd[3]*.3, wd[2]*.28, wd[3]*.6]]), fill:ctx.url("cloud")}, inner);
+  });
+
+  // The painted land: two canvases, the lower stage and the next one fading in over it.
+  function canvasLayer(){
+    var cv = document.createElement("canvas");
+    cv.setAttribute("aria-hidden", "true");
+    // Sized by CSS exactly like the drawing ("cover" = the SVG's "slice"), so
+    // it lines up at any size without measuring.
+    cv.style.cssText = "position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none;opacity:0";
+    ctx.host.appendChild(cv);
+    return cv;
+  }
+  var landA = canvasLayer(), landB = canvasLayer(), shownA = -1, shownB = -1, firstIn = false;
+  // Lit windows, chimney smoke and a drift of mist, above the land.
+  var front = el("svg", {viewBox:"0 0 1600 900", preserveAspectRatio:"xMidYMid slice", "class":"scn", "aria-hidden":"true", focusable:"false"});
+  ctx.host.appendChild(front);
+  var mistG = ctx.grad("linearGradient", "mist", {x1:0, y1:0, x2:0, y2:1}, [{offset:0, "stop-opacity":0}, {offset:.5, "stop-opacity":.6}, {offset:1, "stop-opacity":0}]);
+  var mistR = el("g", {"class":"sway"}, front); mistR.style.animationDuration = "36s";
+  el("rect", {x:-250, y:565, width:2100, height:90, fill:ctx.url("mist")}, mistR);
+  var houses = [], smokeG = el("g", null, front), lightsG = el("g", null, front), overlayBuilt = false;
+  function applyLights(p){
+    houses.forEach(function(hs){
+      var on = smooth(hs.th, hs.th + .03, p).toFixed(3);
+      hs.nodes.forEach(function(n){ n.setAttribute("opacity", on); });
+    });
+  }
+  function buildOverlay(out){
+    overlayBuilt = true;
+    out.wins.forEach(function(hw, k){
+      var hs = {th:.38 + ((k*5) % 8)/8*.22, nodes:[]};
+      hw.wins.forEach(function(q){
+        var cxw = (q[0][0] + q[2][0])/2, cyw = (q[0][1] + q[2][1])/2;
+        hs.nodes.push(el("circle", {cx:f1(cxw), cy:f1(cyw), r:f1(hw.w*.28), fill:ctx.url("win"), opacity:0}, lightsG));
+        hs.nodes.push(el("path", {d:line(q) + "Z", fill:"#ffcf78", opacity:0}, lightsG));
+      });
+      houses.push(hs);
+    });
+    out.smoke.forEach(function(sp, k){
+      for(var q = 0; q < 4; q++){
+        var sm2 = el("circle", {cx:f1(sp[0]), cy:f1(sp[1]), r:6, "class":"smoke"}, smokeG);
+        sm2.style.animationDelay = (-q*2 - k*1.3).toFixed(2) + "s";
+      }
+    });
+  }
+
+  // Snow: a far layer of small flakes and a near one of big, slow ones.
+  var flake = function(rmin, rmax){ return function(r, x, y){ var rr2 = rmin + r()*(rmax - rmin); return "M" + f1(x - rr2) + " " + f1(y) + "a" + f1(rr2) + " " + f1(rr2) + " 0 1 0 " + f1(2*rr2) + " 0a" + f1(rr2) + " " + f1(rr2) + " 0 1 0 " + f1(-2*rr2) + " 0"; }; };
+  var snowFar = makeFall(ctx, {seed:41, n:110, dx:40, dy:300, dur:6.5, shape:flake(1, 2.1), attrs:{fill:"#ffffff", opacity:.75}});
+  var snowNear = makeFall(ctx, {seed:42, n:24, dx:-50, dy:300, dur:3.8, shape:flake(2.4, 4), attrs:{fill:"#ffffff", opacity:.85}});
+  var falls = [snowFar, snowNear];
+
+  // Render resolution: sharp on this screen, capped to keep memory sensible.
+  var dpr = window.devicePixelRatio || 1;
+  var k = ctx.thumb ? .2 : Math.round(clamp((ctx.view.s || 1)*dpr*.85, .5, 1.2)*20)/20;
+  var cache = winterCacheFor(k), lastP = 0, cur = null;
+  function blit(cv, i){
+    var f = cache.frames[i];
+    if(cv.width !== f.width || cv.height !== f.height){ cv.width = f.width; cv.height = f.height; }
+    cv.getContext("2d").drawImage(f, 0, 0);
+  }
+  function showLand(p){
+    var st = winterStage(p), fi = cache.frames[st.i], fj = cache.frames[st.j];
+    if(!fi && !fj){
+      // Not rendered yet: the nearest stage that is, if any.
+      for(var d = 1; d < 5 && !fi; d++) fi = cache.frames[st.i - d] ? (st.i -= d, cache.frames[st.i]) : cache.frames[st.i + d] ? (st.i += d, cache.frames[st.i]) : null;
+      if(!fi) return;
+      st.j = st.i; st.t = 0;
+    }else if(!fi){ st.i = st.j; st.t = 0; }
+    else if(!fj){ st.j = st.i; st.t = 0; }
+    if(shownA !== st.i){ blit(landA, st.i); shownA = st.i; }
+    if(st.t > .001 && st.j !== st.i){ if(shownB !== st.j){ blit(landB, st.j); shownB = st.j; } landB.style.opacity = st.t.toFixed(3); }
+    else landB.style.opacity = "0";
+    if(!firstIn){
+      firstIn = true;
+      if(!ctx.thumb && landA.animate) landA.animate([{opacity:0}, {opacity:1}], {duration:700, easing:"ease-out"});
+      landA.style.opacity = "1";
+    }
+  }
+  function onFrame(i){
+    if(!ctx.alive) return false;
+    if(!overlayBuilt && cache.out){ buildOverlay(cache.out); applyLights(lastP); }
+    showLand(lastP);
+  }
+  cache.listeners.push(onFrame);
+  if(cache.out) buildOverlay(cache.out);
+
+  return {
+    resize:function(){ falls.forEach(function(f){ f.reset(); }); },
+    update:function(p){
+      lastP = p;
+      var st = winterStage(p);
+      winterWant(cache, [st.i, st.j]);
+      showLand(p);
+      var c = keyed(WINTER_SKY, p, ["top", "mid", "hor", "cloud"]); cur = c;
+      set(sky[0], {"stop-color":css(c.top)}); set(sky[1], {"stop-color":css(c.mid)}); set(sky[2], {"stop-color":css(c.hor)});
+      var night = smooth(.5, .6, p);
+      stars.setAttribute("opacity", (night*(1 - .3*smooth(.9, 1, p))).toFixed(3));
+      aurora.setAttribute("opacity", smooth(.86, .97, p).toFixed(3));
+      // A low winter sun at the left, sinking behind the range by dusk.
+      var sx = lerp(330, 230, smooth(0, .45, p)), sy = lerp(250, 520, smooth(.08, .48, p));
+      set(sunAt, {transform:"translate(" + f1(sx) + " " + f1(sy) + ")", opacity:(1 - smooth(.42, .52, p)).toFixed(3)});
+      sunG.forEach(function(s2){ s2.setAttribute("stop-color", css(mix(c.hor, WHITE, .5))); });
+      // The moon rises at nightfall and sets as the northern lights come out.
+      set(moon, {transform:"translate(1230 " + f1(lerp(300, 130, smooth(.5, .85, p))) + ")", opacity:(smooth(.5, .6, p)*(1 - smooth(.88, .97, p))).toFixed(3)});
+      cloudG.forEach(function(s2){ s2.setAttribute("stop-color", css(c.cloud)); });
+      wisps.setAttribute("opacity", (.9 - .55*night).toFixed(3));
+      mistG.forEach(function(s2){ s2.setAttribute("stop-color", css(mix(c.hor, WHITE, .35))); });
+      mistR.setAttribute("opacity", (.35 - .15*night).toFixed(3));
+      applyLights(p);
+      smokeG.setAttribute("fill", css(mix(mix(c.hor, WHITE, .5), c.top, .3*night)));
+      smokeG.setAttribute("opacity", (.45 - .2*night).toFixed(3));
+      // Light flurries by day, steady snow through the night, stopping for the lights.
+      var fall = (.3 + .7*smooth(.4, .56, p))*(1 - smooth(.84, .93, p));
+      snowFar.show(fall); snowNear.show(fall*smooth(.38, .56, p));
+    },
+    tones:function(){
+      var c = cur || keyed(WINTER_SKY, 0, ["top", "mid", "hor"]), st = winterStage(lastP);
+      var la = WINTER_LIGHTS[st.i], lb = WINTER_LIGHTS[st.j];
+      var snowA = WinterArt.shadeC([.95, .97, 1], .8, .6, la), snowB = WinterArt.shadeC([.95, .97, 1], .8, .6, lb);
+      var snowC = mix(snowA, snowB, st.t).map(function(v){ return v*255; });
+      var fog = mix(la.fog, lb.fog, st.t).map(function(v){ return v*255; });
+      return [c.top, c.mid, c.hor, snowC, fog];
+    },
+    destroy:function(){ falls.forEach(function(f){ f.destroy(); }); landA.remove(); landB.remove(); front.remove(); }
   };
 }
 
@@ -2360,7 +3074,8 @@ var DEFS = {
   // still: the moment "Scene follows: Nothing" holds.
   valley:{name:"Valley", blurb:"The sun sets as you work, night falls, and it rises when you hit your goal.", time:true, sample:.44, still:.33, build:buildValley},
   garden:{name:"Garden", blurb:"Morning mist lifts off the hills as you work, and the big tree grows into full bloom by your goal.", sample:.7, still:1, build:buildGarden},
-  rain:{name:"Rain", blurb:"Light rain to start, a downpour by mid-goal, then it clears to a rainbow when you hit your goal.", sample:.95, still:.5, build:buildRain}
+  rain:{name:"Rain", blurb:"Light rain to start, a downpour by mid-goal, then it clears to a rainbow when you hit your goal.", sample:.95, still:.5, build:buildRain},
+  winter:{name:"Winter", blurb:"An alpine village under a snowy massif: morning alpenglow, a bright afternoon, a pink sunset, then a moonlit snowy night as the windows light up. The northern lights come out at your goal.", sample:.05, still:.66, build:buildWinter}
 };
 
 // Valley by the clock instead of the goal: afternoon at 2pm, sunset ~7:30pm,
@@ -3774,6 +4489,9 @@ function sceneTarget(){
   if(sceneTimeMode()) return Scenes.timeOfDay(new Date());
   var rec = state.days[key(new Date())] || {}, total = 0;
   for(var c in rec) total += rec[c];
+  // Plus the seconds of the block running right now that aren't banked yet,
+  // so the scene moves on every second instead of in jumps at each save.
+  if(running && focusLike(mode)) total += Math.max(0, (blockLen - remaining) - blockCommitted);
   return Math.max(0, Math.min(1, total / Math.max(1, state.settings.goal*3600)));
 }
 // Mount, swap or remove the scene to match the setting.
@@ -3946,6 +4664,10 @@ function renderSceneGallery(){
     if(on) blurb = b._blurb;
   });
   document.getElementById("scene-blurb").textContent = blurb;
+  // Keep the chosen scene in view in the scrolling row.
+  var selCard = grid.querySelector(".scenecard[aria-pressed='true']");
+  if(selCard && grid.clientWidth && (selCard.offsetLeft < grid.scrollLeft || selCard.offsetLeft + selCard.offsetWidth > grid.scrollLeft + grid.clientWidth))
+    grid.scrollLeft = selCard.offsetLeft - 6;
   var has = cur !== "none";
   // Rows that don't apply stay in place, invisible ("off"), so the window doesn't resize.
   var stat = state.settings.sceneStatic === true || state.settings.sceneDrive === "still";
@@ -4664,7 +5386,7 @@ function previewAmbient(){
 function ambientChoice(){
   var a = state.settings.ambient || "off";
   if(a !== "scene") return a;
-  return {valley:"wind", garden:"wind", rain:"rain"}[sceneId] || "off";
+  return {valley:"wind", garden:"wind", rain:"rain", winter:"fire"}[sceneId] || "off";
 }
 // Called from renderClock (every tick) and on any relevant change; it only
 // touches the audio when something actually changed.
