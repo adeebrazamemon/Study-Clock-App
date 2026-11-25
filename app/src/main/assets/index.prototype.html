@@ -198,6 +198,12 @@
      a caption below the clock (see buildFace(), which moves this same
      element between the two spots rather than duplicating it). */
   .digits.inset{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:34px;font-size:20cqi;margin:0}   /* a fixed share of the face: scales with it */
+  /* Lock in's face: a small spaced-out label over large, thin digits. */
+  .digits.lockd{font-weight:200;letter-spacing:.01em;font-size:26cqi;padding-top:4cqi}
+  .digits.lockd.long{font-size:19cqi}
+  .lock-lbl{position:absolute;left:0;right:0;top:29%;text-align:center;font-size:12px;font-size:max(11px,5.2cqi);
+    letter-spacing:.18em;text-transform:uppercase;color:var(--muted);font-weight:500}
+  body.lockin #stylebtn{display:none}
   /* The analog caption doesn't need to compete with the clock face for
      attention, so it's a plain small label rather than the same bold
      display-sized number the ring uses. No margin-top of its own -- the
@@ -1443,7 +1449,7 @@ var WHITE = [255, 255, 255], BLACK = [0, 0, 0];
 var CSS = [
   ".scn{position:absolute;inset:0;width:100%;height:100%;display:block;overflow:hidden}",
   ".scn.still *{animation-play-state:paused !important}",
-  ".scn.scn-layer{overflow:visible;will-change:transform;pointer-events:none}",
+  ".scn.scn-layer{overflow:hidden;will-change:transform;pointer-events:none}",
   ".scn .tw{animation:scTw 3.2s ease-in-out infinite alternate}",
   "@keyframes scTw{from{opacity:.2}to{opacity:1}}",
   ".scn .drift{animation:scDrift linear infinite}",
@@ -1519,6 +1525,28 @@ function mount(host, id, opts){
   };
   measure(ctx);
   var inst = def.build(ctx), last = null;
+  // Touch devices (phones, tablets): the drawing's own motion (clouds, mist,
+  // grass, stars) is stepped at 30 frames a second instead of 60. Every step
+  // repaints the whole drawing, which a desktop takes in its stride but a
+  // tablet's GPU can fall behind on, as a hitch every so often. The motion is
+  // slow enough that 30 reads just as smooth; the rain, on its own GPU layer,
+  // still falls at the full rate.
+  var ticker = 0;
+  if(!ctx.thumb && svg.getAnimations && window.matchMedia && matchMedia("(pointer: coarse)").matches){
+    var anims = svg.getAnimations({subtree:true});
+    anims.forEach(function(a){ a.pause(); });
+    var starts = anims.map(function(a){ return +a.currentTime || 0; }), base = performance.now(), lastF = 0;
+    var step = function(t){
+      if(!ctx.alive) return;
+      if(t - lastF >= 32){
+        lastF = t;
+        if(ctx.motion && !document.hidden){ var e = t - base; for(var i = 0; i < anims.length; i++) anims[i].currentTime = starts[i] + e; }
+        else base += 32;   // frozen (Movement off, or not on screen): pick up where it stopped
+      }
+      ticker = requestAnimationFrame(step);
+    };
+    ticker = requestAnimationFrame(step);
+  }
   var api = {
     id:id, host:host,
     update:function(s){
@@ -1535,7 +1563,7 @@ function mount(host, id, opts){
       if(measure(ctx) && inst.resize){ inst.resize(); last = null; if(ctx.state) api.update(ctx.state); }
     },
     tones:function(){ return inst.tones(); },
-    destroy:function(){ ctx.alive = false; ctx.timers.forEach(clearTimeout); ctx.timers = []; svg.remove();
+    destroy:function(){ ctx.alive = false; cancelAnimationFrame(ticker); ctx.timers.forEach(clearTimeout); ctx.timers = []; svg.remove();
       if(inst.destroy) inst.destroy(); }
   };
   return api;
@@ -1547,7 +1575,7 @@ function measure(ctx){
   var s = Math.max(r.width/W, r.height/H), vw = r.width/s, x0 = 800 - vw/2;
   var changed = Math.abs(x0 - ctx.view.x0) > .5 || Math.abs(s - (ctx.view.s || 0)) > .001 || !ctx.measured;
   ctx.measured = true;
-  ctx.view = {x0:x0, x1:800 + vw/2, vw:vw, k:Math.min(1, vw/1100), s:s};
+  ctx.view = {x0:x0, x1:800 + vw/2, vw:vw, k:Math.min(1, vw/1100), s:s, w:r.width, h:r.height};
   return changed;
 }
 
@@ -2187,7 +2215,7 @@ function buildRain(ctx){
     var v = ctx.view, k = v.k;
     front.setAttribute("d", poly(ground) + roundTree(v.x1 + 10*k, 930, 430*(.8 + .2*k), 160*k));
     // New size: restart the rain at the new pixel scale.
-    (typeof sheets === "undefined" ? [] : sheets).forEach(function(sh){ if(sh.anim){ sh.anim.cancel(); sh.anim = null; } });
+    (typeof sheets === "undefined" ? [] : sheets).forEach(function(sh){ if(sh.anim){ sh.anim.cancel(); sh.anim = null; } fitSheet(sh); });
   }
   layout();
 
@@ -2212,7 +2240,21 @@ function buildRain(ctx){
     else { var g = el("g", null, svg); while(top.firstChild) g.appendChild(top.firstChild); top = g; }
     var sh = {node:top, dur:dur*1000, anim:null, on:false};
     sheets.push(sh);
+    fitSheet(sh);
     return sh;
+  }
+  // The sheet's box reaches one fall-step above (and, as rain slants, to the
+  // right of) the screen and maps the
+  // drawing at exactly the scene's scale, so everything it draws lies inside
+  // its own box. (Drawn outside the box instead, a tablet's WebView would cut
+  // the rain into slices and show them in the wrong places as it moved.)
+  function fitSheet(sh){
+    if(ctx.thumb) return;
+    var v = ctx.view, s = v.s || 1, extra = 300*s + 12, side = 60*s + 12, y0 = 450 - v.h/s/2, st = sh.node.style;
+    st.top = (-extra).toFixed(1) + "px"; st.bottom = "auto"; st.height = (v.h + extra).toFixed(1) + "px";
+    st.left = "0"; st.right = "auto"; st.width = (v.w + side).toFixed(1) + "px";
+    sh.node.setAttribute("viewBox", [v.x0, y0 - extra/s, v.vw + side/s, (v.h + extra)/s].map(function(n){ return n.toFixed(2); }).join(" "));
+    sh.node.setAttribute("preserveAspectRatio", "none");
   }
   function sheetShow(sh, o){
     var on = o > .004;
@@ -2233,20 +2275,28 @@ function buildRain(ctx){
     }
   }
   var lightRain = sheet(9, 45, 22, 1.1, .5, .55), heavyRain = sheet(19, 120, 36, 1.4, .65, .36);
-  var flash = el("rect", {width:W, height:H, fill:"#e6ecff", opacity:0}, svg);
-  var bolts = el("g", null, svg);
+  // Lightning: on its own layer above the scene (shown only during a strike),
+  // flashed as a whole by the GPU, so a strike never repaints the scene.
+  var sky2 = el("svg", {viewBox:"0 0 1600 900", preserveAspectRatio:"xMidYMid slice", "class":"scn scn-layer", "aria-hidden":"true", focusable:"false"});
+  sky2.style.display = "none";
+  el("rect", {width:W, height:H, fill:"#e6ecff", opacity:.2}, sky2);
+  var bolts = el("g", null, sky2);
+  if(!ctx.thumb) ctx.host.appendChild(sky2);
 
   var I = .3, clear = 0, cur = null, R2 = rng(88);
   function strike(){
+    if(ctx.thumb || !sky2.animate) return;
     var v = ctx.view, x = v.x0 + v.vw*(.1 + R2()*.8), y = 250, pts = [[x, y]];
     while(y < 540){ y += 25 + R2()*35; x += (R2() - .5)*60; pts.push([x, y]); }
-    var g = el("g", null, bolts), d = line(pts);
-    el("path", {d:d, stroke:"#cdd9ff", "stroke-width":7, fill:"none", filter:ctx.url("glow"), opacity:.8}, g);
-    el("path", {d:d, stroke:"#fff", "stroke-width":2, fill:"none", "stroke-linejoin":"round"}, g);
-    if(g.animate){
-      g.animate([{opacity:0}, {opacity:1, offset:.08}, {opacity:.2, offset:.25}, {opacity:1, offset:.35}, {opacity:0}], {duration:650}).onfinish = function(){ g.remove(); };
-      flash.animate([{opacity:0}, {opacity:.22, offset:.08}, {opacity:0, offset:.25}, {opacity:.12, offset:.35}, {opacity:0}], {duration:650});
-    }else g.remove();
+    var d = line(pts);
+    bolts.textContent = "";
+    // A soft halo from wide, faint strokes (no blur filter: far cheaper).
+    el("path", {d:d, stroke:"#cdd9ff", "stroke-width":14, fill:"none", opacity:.18, "stroke-linejoin":"round", "stroke-linecap":"round"}, bolts);
+    el("path", {d:d, stroke:"#dfe6ff", "stroke-width":6, fill:"none", opacity:.45, "stroke-linejoin":"round", "stroke-linecap":"round"}, bolts);
+    el("path", {d:d, stroke:"#fff", "stroke-width":2, fill:"none", "stroke-linejoin":"round"}, bolts);
+    sky2.style.display = "";
+    sky2.animate([{opacity:0}, {opacity:1, offset:.08}, {opacity:.15, offset:.25}, {opacity:.8, offset:.35}, {opacity:0}], {duration:650})
+      .onfinish = function(){ sky2.style.display = "none"; };
   }
   // Distant lightning only in the heaviest rain, at uneven intervals.
   (function loop(){
@@ -2299,7 +2349,7 @@ function buildRain(ctx){
       sheetShow(lightRain, smooth(.05, .3, I));
       sheetShow(heavyRain, smooth(.45, 1, I));
     },
-    destroy:function(){ sheets.forEach(function(sh){ if(sh.anim) sh.anim.cancel(); if(sh.node.parentNode && !ctx.thumb) sh.node.remove(); }); },
+    destroy:function(){ sheets.forEach(function(sh){ if(sh.anim) sh.anim.cancel(); if(sh.node.parentNode && !ctx.thumb) sh.node.remove(); }); sky2.remove(); },
     tones:function(){ var c = cur || {top:C.top[0], mid:C.mid[0], hor:C.hor[0], land:C.land[0]}; return [c.top, c.mid, c.hor, mix(c.hor, c.land, .6)]; }
   };
 }
@@ -3933,7 +3983,12 @@ function buildFace(style){
   document.getElementById("timeleftslot").appendChild(digits);
 
   var svg = '<svg viewBox="0 0 220 220" xmlns="http://www.w3.org/2000/svg">';
-  if(style === "analog"){
+  if(style === "lock"){
+    // Lock in counts up with no end, so no ring: just the time in light,
+    // thin digits under a small label, like the full-screen scene clock.
+    face.innerHTML = '<div class="lock-lbl">Lock in</div>';
+    face.appendChild(digits);
+  }else if(style === "analog"){
     var as = state.settings.analogStyle || "ticks";
     if(as !== "minimal"){
       var n = (as === "quarters") ? 12 : 60;
@@ -3961,8 +4016,8 @@ function buildFace(style){
   }
   document.getElementById("tod").style.display = (state.settings.showTod === false) ? "none" : "";
   document.body.classList.toggle("analog", style === "analog");
-  digits.className = "digits d-" + (state.settings.digitStyle || "plain") +
-    (style === "analog" ? "" : " inset");
+  digits.className = style === "lock" ? "digits inset lockd"
+    : "digits d-" + (state.settings.digitStyle || "plain") + (style === "analog" ? "" : " inset");
   faceBuilt = style + "|" + (state.settings.analogStyle||"ticks") + "|" + (state.settings.digitStyle||"plain");
   // The button shows the style it switches TO, as a small icon.
   var sb = document.getElementById("stylebtn"), toDigital = style === "analog";
@@ -3988,7 +4043,8 @@ function renderTod(){
 function setText(el, s){ if(el && el.textContent !== s) el.textContent = s; }
 
 function renderClock(){
-  var style = state.settings.style;
+  // Lock in has its own face (no ring, nothing running out), whatever the style.
+  var style = mode === "lockin" ? "lock" : state.settings.style;
   var sig = style + "|" + (state.settings.analogStyle||"ticks") + "|" + (state.settings.digitStyle||"plain");
   if(faceBuilt !== sig) buildFace(style);
 
@@ -3999,6 +4055,8 @@ function renderClock(){
 
   var digits = document.getElementById("digits");
   setText(digits, label);
+  var longT = lock && label.length > 5;   // past an hour: h:mm:ss needs a smaller size
+  if(digits.classList.contains("long") !== longT) digits.classList.toggle("long", longT);
   digits.style.display = (state.settings.showTimeLeft === false) ? "none" : "";
 
   // The minimal scene clock (full screen with a scene on).
@@ -4013,13 +4071,7 @@ function renderClock(){
   }
 
   var total = blockLen || modeSeconds(mode) || 1;
-  var frac = Math.max(0, Math.min(1, remaining/total));
-  // Lock in: the ring runs down toward your longest lock-in (or an hour, before
-  // you have one), and is empty once you've matched it.
-  if(lock){
-    var ref = (+state.settings.lockBest || 0) >= 60 ? +state.settings.lockBest : 3600;
-    frac = Math.max(0, 1 - lockElapsed()/ref);
-  }
+  var frac = Math.max(0, Math.min(1, remaining/total));   // (Lock in has no ring)
   // Elapsed share. The ring keeps only what is left, starting where the hand is,
   // so both empty clockwise from twelve.
   var used = 1 - frac;
