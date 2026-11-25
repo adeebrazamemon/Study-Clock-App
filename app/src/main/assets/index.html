@@ -1507,8 +1507,6 @@ var CSS = [
   "@keyframes scFlick{0%,100%{opacity:1}31%{opacity:1}33%{opacity:.78}35%{opacity:.95}37%{opacity:.84}40%{opacity:1}71%{opacity:.9}74%{opacity:1}}",
   ".scn .smoke2{animation:scSmoke2 10s linear infinite;transform-box:fill-box;transform-origin:center}",
   "@keyframes scSmoke2{0%{transform:translate(0,0) scale(.35);opacity:0}12%{opacity:.75}55%{transform:translate(24px,-70px) scale(1.4);opacity:.45}100%{transform:translate(95px,-140px) scale(2.6);opacity:0}}",
-  ".scn .spin2{animation:scSpin2 9s ease-out infinite;transform-box:fill-box;transform-origin:left center}",
-  "@keyframes scSpin2{0%{transform:translate(0,0) scale(.3,.6) rotate(0);opacity:0}20%{opacity:.9}100%{transform:translate(160px,-46px) scale(2.6,1.3) rotate(-8deg);opacity:0}}",
   "@keyframes scAur{from{opacity:.55}to{opacity:1}}",
   "@keyframes scWing{from{transform:scaleX(1)}to{transform:scaleX(.25)}}"
 ].join("\n");
@@ -1655,6 +1653,120 @@ function makeFall(ctx, o){
   f.destroy = function(){ if(f.anim) f.anim.cancel(); if(!ctx.thumb && node.parentNode) node.remove(); };
   f.fit();
   return f;
+}
+
+/* ---------- painted clouds ----------
+   Soft clouds painted from noise onto small canvases, each with its own light
+   and shade, and moved by the GPU (a transform on the element: nothing is
+   repainted as they move). Drifting ones travel from wholly off one side to
+   wholly off the other, so none ever appears or vanishes in open sky.
+   Anchored ones (snow streaming off a summit) stay put and stretch and thin
+   in the gusts. Painted one at a time so nothing stalls; retinted only when
+   the light changes. Not drawn in thumbnails.
+   items: [{x, y (centre, in the drawing), w, h, kind: "wisp" | "puff" | "plume",
+            seed, dur (s to cross the sky; 0 = anchored), rot (deg, anchored)}]
+   Returns {tint(lit rgb, shade rgb), show(opacity), fit(), motion(on), destroy()}. */
+function makeClouds(ctx, items, o){
+  var none = function(){};
+  if(ctx.thumb) return {tint:none, show:none, fit:none, motion:none, destroy:none};
+  o = o || {};
+  var wrap = document.createElement("div"), stage = document.createElement("div");
+  wrap.className = "scn"; wrap.setAttribute("aria-hidden", "true"); wrap.style.pointerEvents = "none";
+  stage.style.cssText = "position:absolute;left:0;top:0;width:1600px;height:900px;transform-origin:0 0";
+  wrap.appendChild(stage); ctx.host.appendChild(wrap);
+  var dpr = window.devicePixelRatio || 1;
+  // Clouds are soft, so a lower resolution than the screen's loses nothing.
+  var k = clamp((ctx.view.s || 1)*dpr*.6, .35, .9), P = WinterArt.perlin, list = [], col = null, motionOn = true;
+  function fit(){
+    var v = ctx.view, s = v.s || 1;
+    stage.style.transform = "translate(" + ((v.w - 1600*s)/2).toFixed(1) + "px," + ((v.h - 900*s)/2).toFixed(1) + "px) scale(" + s.toFixed(4) + ")";
+  }
+  function sm(a, b, v){ var t = (v - a)/(b - a); t = t < 0 ? 0 : t > 1 ? 1 : t; return t*t*(3 - 2*t); }
+  function paint(it){
+    var cw = Math.max(8, Math.round(it.w*k)), ch = Math.max(4, Math.round(it.h*k)), n = cw*ch;
+    var D = new Float32Array(n), Lt = new Float32Array(n), sd = it.seed || 1, px, py, i;
+    function fbm(x, y, oct){ var s = 0, a = .5, f = 1, m = 0; for(var q = 0; q < oct; q++){ s += a*P(x*f, y*f, sd*7 + q); m += a; a *= .5; f *= 2.03; } return s/m; }
+    for(py = 0, i = 0; py < ch; py++){
+      var v = (py + .5)/ch*2 - 1, Y = py/k;
+      for(px = 0; px < cw; px++, i++){
+        var u = (px + .5)/cw*2 - 1, X = px/k, d, e, nn;
+        if(it.kind === "puff"){
+          // A heaped cloud: a lumpy dome on a flatter base.
+          e = 1 - (u*u + (v + .18)*(v + .18)*1.7);
+          nn = fbm(X/46, Y/46, 4) + .5*Math.abs(fbm(X/18 + 9, Y/18, 2));
+          d = sm(.02, .3, (e + nn*.9)*(1 - sm(.3, .7, v)) - .08);
+        }else if(it.kind === "plume"){
+          // Dense where it leaves the summit, spreading and thinning downwind.
+          var a = (u + 1)/2, half = .3 + .7*a;
+          e = (1 - a*a)*(1 - Math.min(1, (v/half)*(v/half)));
+          nn = fbm(X/44, Y/9, 4);
+          d = sm(.08, .6, e*.9 + nn*.75);
+        }else{
+          // A high wisp: streaky along its length, frayed at both ends.
+          e = (1 - u*u); e = e*e*(1 - v*v);
+          nn = fbm(X/70 + 2.5*P(Y/24, X/240, sd*7 + 9), Y/9, 4);
+          d = sm(.14, .72, e*.85 + nn*.95);
+        }
+        D[i] = d;
+        Lt[i] = it.kind === "puff" ? 1 : .78 - .22*v;
+      }
+    }
+    if(it.kind === "puff"){
+      // Light from above and the left: shaded where more cloud lies toward the sun.
+      var ox = Math.round(6*k), oy = Math.round(10*k);
+      for(py = 0, i = 0; py < ch; py++) for(px = 0; px < cw; px++, i++){
+        var qx = px - ox, qy = py - oy, dd = qx >= 0 && qy >= 0 ? D[qy*cw + qx] : 0;
+        Lt[i] = (1 - .62*dd)*(1 - .25*sm(-.1, .6, py/ch*2 - 1));
+      }
+    }
+    var cv = document.createElement("canvas"); cv.width = cw; cv.height = ch;
+    cv.style.cssText = "position:absolute;left:" + (it.dur ? -it.w - 40 : it.x - it.w/2) + "px;top:" + (it.y - it.h/2).toFixed(1) + "px;width:" + it.w + "px;height:" + it.h + "px;opacity:0";
+    stage.appendChild(cv);
+    var rec = {it:it, cv:cv, D:D, Lt:Lt, img:cv.getContext("2d").createImageData(cw, ch), anim:null};
+    if(cv.animate){
+      if(it.dur){
+        // From wholly off the left to wholly off the right, starting at its x.
+        var span = 1680 + it.w;
+        rec.anim = cv.animate([{transform:"translateX(0)"}, {transform:"translateX(" + span + "px)"}], {duration:it.dur*1000, iterations:Infinity});
+        rec.anim.currentTime = ((it.x + it.w/2 + 40)/span)*it.dur*1000;
+      }else{
+        cv.style.transformOrigin = "0 50%";
+        var r0 = "rotate(" + (it.rot || 0) + "deg) ";
+        rec.anim = cv.animate([{transform:r0 + "scaleX(.74) scaleY(.85)", opacity:.5}, {transform:r0 + "scaleX(1.1) scaleY(1.06)", opacity:1}],
+          {duration:(it.breath || 6)*1000, iterations:Infinity, direction:"alternate", easing:"ease-in-out", delay:-(sd % 5)*1000});
+      }
+      if(!motionOn) rec.anim.pause();
+    }
+    list.push(rec);
+    if(col) apply(rec);
+  }
+  function apply(rec){
+    var d = rec.img.data, D = rec.D, Lt = rec.Lt, li = col[0], sh = col[1];
+    for(var i = 0, j = 0; i < D.length; i++, j += 4){
+      var t = Lt[i];
+      d[j] = sh[0] + (li[0] - sh[0])*t; d[j + 1] = sh[1] + (li[1] - sh[1])*t; d[j + 2] = sh[2] + (li[2] - sh[2])*t; d[j + 3] = 255*D[i];
+    }
+    rec.cv.getContext("2d").putImageData(rec.img, 0, 0);
+    rec.cv.style.opacity = "";
+  }
+  var q = items.slice();
+  (function next(){ if(!q.length) return; paint(q.shift()); ctx.later(next, 0); })();
+  fit();
+  return {
+    fit:fit,
+    tint:function(lit, shade){
+      if(col && Math.abs(col[0][0] - lit[0]) + Math.abs(col[0][1] - lit[1]) + Math.abs(col[0][2] - lit[2]) +
+         Math.abs(col[1][0] - shade[0]) + Math.abs(col[1][1] - shade[1]) + Math.abs(col[1][2] - shade[2]) < 4) return;
+      col = [lit.slice(), shade.slice()];
+      list.forEach(apply);
+    },
+    show:function(op){ wrap.style.opacity = op.toFixed(3); wrap.style.display = op > .004 ? "" : "none"; },
+    motion:function(on){
+      if(on === motionOn) return; motionOn = on;
+      list.forEach(function(r){ if(r.anim){ if(on) r.anim.play(); else r.anim.pause(); } });
+    },
+    destroy:function(){ list.forEach(function(r){ if(r.anim) r.anim.cancel(); }); q = []; wrap.remove(); }
+  };
 }
 
 /* ============================================================
@@ -2488,7 +2600,9 @@ function terrainGrid(k, onDone){
   })();
 }
 // Cast shadows toward the sun, once (the sun's direction doesn't change).
-var L = (function(){ var x = -.82, y = .36, z = -.42, m = Math.hypot(x, y, z); return [x/m, y/m, z/m]; })();
+// The sun is low on the left, side-on to the range, so faces turned
+// toward it are lit and the rest fall into blue shade: the mountains get form.
+var L = (function(){ var x = -.86, y = .4, z = -.08, m = Math.hypot(x, y, z); return [x/m, y/m, z/m]; })();
 function sampleH(g, x, z){
   if(z < ZN || z >= ZF) return -1e9;
   var cf = (x/z*F + 800)*g.k, sf = Math.log(z/ZN)/Math.log(g.ratio);
@@ -2528,7 +2642,7 @@ function tone(c, light){ var e = light.exposure || 1; return [aces(c[0]*e), aces
 // light: {sun:[r,g,b], sky:[r,g,b], fog:[r,g,b], fogAmt, alpen (0..1: only peaks lit), night}
 function paintTerrain(g, img, light, cFrom, cTo){
   var W = img.width, Hpx = img.height, D = img.data, k = g.k, st = g.steps;
-  var snow = [.95, .97, 1], rock = [.19, .21, .26], forest = [.06, .11, .12];
+  var snow = [.95, .97, 1], rock = [.17, .17, .19], ROCK2 = [.3, .27, .25], forest = [.06, .11, .12];
   for(var c = cFrom || 0; c < (cTo == null ? g.cols : Math.min(cTo, g.cols)); c++){
     var u = (c/k - 800)/F, ybuf = Hpx, py = Hpx, pc = null, ptex = 0;
     var cl = Math.max(0, c - 2), cr = Math.min(g.cols - 1, c + 2);
@@ -2542,22 +2656,30 @@ function paintTerrain(g, img, light, cFrom, cTo){
       var nx = -dHdx, ny = 1, nz = -dHdz, nm = Math.sqrt(nx*nx + 1 + nz*nz); nx /= nm; ny /= nm; nz /= nm;
       var slope = Math.sqrt(dHdx*dHdx + dHdz*dHdz);
       // Soft "wrap" light, so faces turn from sun to shade gently.
-      var lam = (nx*L[0] + ny*L[1] + nz*L[2] + .1)/1.1; if(lam < 0) lam = 0;
+      // (More wrap when the light is low and soft, so the peaks still glow at sunset.)
+      var wr = light.wrap == null ? .1 : light.wrap, lam = (nx*L[0] + ny*L[1] + nz*L[2] + wr)/(1 + wr); if(lam < 0) lam = 0;
       var sh = g.S[i];
-      // Snow holds on gentler ground; coherent fields with streaky gullies.
-      var pn = perlin(x/260, z/260, 7), gully = perlin(x/110, z/110, 8);
-      var snowAmt = 1 - sm(1.55 + .5*pn + .4*gully, 2.5 + .5*pn, slope);
+      // Snow holds on gentler ground. Rock shows on the steepest faces with a
+      // crisp, broken edge (not a smudge), and snow still lies along its ledges.
+      // Down the faces it shows as ribs between snow-filled gullies.
+      var pn = perlin(x/260, z/260, 7), fn = perlin(x/64, z/64, 8) + .5*perlin(x/24, z/24, 12);
+      var rib = perlin(x/52 + 2*pn, h/320, 15) + .4*perlin(x/19, h/140, 16);
+      var thr = 1.75 + .4*pn + .55*rib + .15*fn;
+      var snowAmt = 1 - .94*sm(thr, thr + .3, slope);
       // Ridge crests are wind-scoured: dark rock shows along the sharpest ones.
       var crest = -(g.H[cr*st + j] + g.H[cl*st + j] - 2*h)/(dxw*.5);
-      snowAmt *= 1 - .8*sm(.22 + .25*pn, .9, crest)*sm(1200, 2100, h);
-      var alb = mixc(rock, snow, snowAmt);
+      snowAmt *= 1 - .85*sm(.25 + .2*pn, .62, crest + .2*fn)*sm(1200, 2100, h);
+      var rk = mixc(rock, ROCK2, .5 + .5*perlin(x/170, h/90, 14));
+      var alb = mixc(rk, snow, snowAmt);
       var treeline = 840 + 240*perlin(x/700, z/700, 21);
       var fo = (1 - sm(treeline - 140, treeline + 60, h))*(1 - sm(.95, 1.4, slope))*sm(40, 160, h);
       if(fo > 0){ var fn = .5 + .5*perlin(x/45, z/45, 9); var fa = mixc(forest, snow, .12 + .3*fn*fn); alb = mixc(alb, fa, fo); }
-      var tex = (1 - snowAmt)*.22 + fo*.12;
+      // Fine grain on rock and forest, fixed to the ground (not the screen).
+      var tex = (1 - snowAmt)*.5 + fo*.3, det = 1 + tex*(perlin(x/34, h/16, 41) + .5*perlin(x/13, h/7, 42));
+      alb = [alb[0]*det, alb[1]*det, alb[2]*det];
       // Low sun (alpenglow): only the high ground still catches it.
       var lm = 1 - (light.alpen || 0)*(1 - sm(1100, 2500, h + 300*pn));
-      var sunK = lam*sh*lm, skyK = .22 + .42*ny;
+      var sunK = lam*sh*lm, skyK = .28 + .44*ny;
       var col = tone([alb[0]*(light.sun[0]*sunK + light.sky[0]*skyK), alb[1]*(light.sun[1]*sunK + light.sky[1]*skyK), alb[2]*(light.sun[2]*sunK + light.sky[2]*skyK)], light);
       var ft = (1 - Math.exp(-(z - ZN)/light.fogDist))*light.fogAmt;
       // Low-lying haze in the far valley.
@@ -2569,7 +2691,7 @@ function paintTerrain(g, img, light, cFrom, cTo){
       var top = Math.max(0, Math.ceil(ys)), span = py - ys || 1;
       for(var row = top; row < ybuf; row++){
         var t = (row - ys)/span; if(t > 1) t = 1; if(t < 0) t = 0;
-        var tx = tex + (ptex - tex)*t, m = tx > .02 ? 1 + tx*perlin(c/4 + ft*9, row/1.6, 41) : 1;
+        var m = 1;
         var o = (row*W + c)*4;
         D[o] = 255*Math.min(1, (col[0] + (pc[0] - col[0])*t)*m); D[o + 1] = 255*Math.min(1, (col[1] + (pc[1] - col[1])*t)*m); D[o + 2] = 255*Math.min(1, (col[2] + (pc[2] - col[2])*t)*m); D[o + 3] = 255;
       }
@@ -3142,7 +3264,7 @@ function peaks(g){
   list.sort(function(a, b){ return a[1] - b[1]; });
   return list.slice(0, 4);
 }
-return {terrainGrid:terrainGrid, shadows:shadows, paintTerrain:paintTerrain, smoothColumns:smoothColumns, paintScene:paintScene, shadeC:shadeC, peaks:peaks, frontY:frontY};
+return {terrainGrid:terrainGrid, shadows:shadows, paintTerrain:paintTerrain, smoothColumns:smoothColumns, paintScene:paintScene, shadeC:shadeC, peaks:peaks, frontY:frontY, perlin:perlin};
 })();
 
 // The light at each stage of the day: morning, afternoon, sunset, a moonlit
@@ -3150,16 +3272,16 @@ return {terrainGrid:terrainGrid, shadows:shadows, paintTerrain:paintTerrain, smo
 // the sun: long in the morning, short by afternoon, longest and faint at
 // sunset, faint under the moon.
 var WINTER_LIGHTS = [
- {sun:[1.45, 1.1, .85], sky:[.48, .6, .92], fog:[.82, .85, .93], fogDist:12000, fogAmt:.75, mist:.4, alpen:.45, exposure:1.12, shadowLen:1.25, shadowA:.42, sparkle:1},
- {sun:[1.35, 1.25, 1.12], sky:[.5, .64, .95], fog:[.78, .86, .96], fogDist:13000, fogAmt:.7, mist:.3, alpen:0, exposure:1.12, shadowLen:.7, shadowA:.36, sparkle:1},
- {sun:[1.7, .78, .55], sky:[.42, .38, .68], fog:[.86, .66, .72], fogDist:11000, fogAmt:.7, mist:.45, alpen:1, exposure:1.1, shadowLen:1.9, shadowA:.26, sparkle:.4},
- {sun:[.32, .42, .7], sky:[.12, .17, .36], fog:[.13, .18, .36], fogDist:11000, fogAmt:.7, mist:.35, alpen:0, exposure:1.2, shadowLen:.5, shadowA:.14, sparkle:.15, night:1},
- {sun:[.22, .4, .42], sky:[.09, .16, .27], fog:[.08, .16, .27], fogDist:11000, fogAmt:.7, mist:.3, alpen:0, exposure:1.25, shadowLen:.5, shadowA:.12, sparkle:.12, night:1}
+ {sun:[1.45, 1.1, .85], sky:[.48, .6, .92], fog:[.82, .85, .93], fogDist:16000, fogAmt:.75, mist:.4, alpen:.45, exposure:1.12, shadowLen:1.25, shadowA:.42, sparkle:1, wrap:.15},
+ {sun:[1.35, 1.25, 1.12], sky:[.5, .64, .95], fog:[.78, .86, .96], fogDist:17000, fogAmt:.7, mist:.3, alpen:0, exposure:1.12, shadowLen:.7, shadowA:.36, sparkle:1, wrap:.25},
+ {sun:[1.7, .78, .55], sky:[.42, .38, .68], fog:[.86, .66, .72], fogDist:12000, fogAmt:.7, mist:.45, alpen:1, exposure:1.1, shadowLen:1.9, shadowA:.26, sparkle:.4, wrap:.5},
+ {sun:[.32, .42, .7], sky:[.12, .17, .36], fog:[.13, .18, .36], fogDist:12000, fogAmt:.7, mist:.35, alpen:0, exposure:1.2, shadowLen:.5, shadowA:.14, sparkle:.15, night:1, wrap:.35},
+ {sun:[.22, .4, .42], sky:[.09, .16, .27], fog:[.08, .16, .27], fogDist:12000, fogAmt:.7, mist:.3, alpen:0, exposure:1.25, shadowLen:.5, shadowA:.12, sparkle:.12, night:1, wrap:.35}
 ];
 // Which stage shows at a given progress ([p, stage]); between stops it crossfades.
 var WINTER_STOPS = [[0, 0], [.22, 1], [.42, 2], [.6, 3], [.86, 3], [1, 4]];
 var WINTER_SKY = [
- {p:0,   top:"#4f86d6", mid:"#8fbaea", hor:"#f4cfb0", cloud:"#f7c0a8"},
+ {p:0,   top:"#4f86d6", mid:"#8fbaea", hor:"#f4cfb0", cloud:"#fff1e8"},
  {p:.22, top:"#2f78d8", mid:"#7db6ef", hor:"#d8ebfb", cloud:"#ffffff"},
  {p:.42, top:"#5a5aa8", mid:"#d58fb0", hor:"#ffb48a", cloud:"#ff9a8a"},
  {p:.52, top:"#1f2a62", mid:"#4a4d92", hor:"#8a78b4", cloud:"#5a5a8a"},
@@ -3179,7 +3301,7 @@ function winterStage(p){
    time the scene opens at once. Bump the version whenever the painting
    changes; older renders are cleared. Everything here fails quietly: if
    storage isn't available the scene simply renders as before. */
-var WINTER_ART_VERSION = "w4";
+var WINTER_ART_VERSION = "w5";
 var WinterStore = (function(){
   var dbp = null;
   function db(){
@@ -3294,9 +3416,7 @@ function buildWinter(ctx){
   ctx.grad("radialGradient", "win", null, [{offset:0, "stop-color":"#ffc870", "stop-opacity":.55}, {offset:1, "stop-color":"#ff9a3c", "stop-opacity":0}]);
   ctx.grad("radialGradient", "lamp", null, [{offset:0, "stop-color":"#fff2c8", "stop-opacity":.95}, {offset:.18, "stop-color":"#ffd27f", "stop-opacity":.6}, {offset:1, "stop-color":"#ff9a3c", "stop-opacity":0}]);
   ctx.grad("radialGradient", "puff", null, [{offset:0, "stop-color":"#fff", "stop-opacity":.9}, {offset:.55, "stop-color":"#fff", "stop-opacity":.35}, {offset:1, "stop-color":"#fff", "stop-opacity":0}]);
-  ctx.grad("radialGradient", "drift", null, [{offset:0, "stop-color":"#fff", "stop-opacity":.95}, {offset:.45, "stop-color":"#fff", "stop-opacity":.45}, {offset:1, "stop-color":"#fff", "stop-opacity":0}]);
   ctx.grad("linearGradient", "shoot", {x1:0, y1:0, x2:1, y2:0}, [{offset:0, "stop-color":"#fff", "stop-opacity":0}, {offset:1, "stop-color":"#fff", "stop-opacity":1}]);
-  var cloudG = ctx.grad("linearGradient", "cloud", {x1:0, y1:0, x2:1, y2:0}, [{offset:0, "stop-opacity":0}, {offset:.5, "stop-opacity":.85}, {offset:1, "stop-opacity":0}]);
   var mm = el("mask", {id:ctx.id("moonmask")}, ctx.defs);
   el("circle", {cx:0, cy:0, r:30, fill:"#fff"}, mm); el("circle", {cx:13, cy:-8, r:27, fill:"#000"}, mm);
 
@@ -3331,12 +3451,11 @@ function buildWinter(ctx){
   var moon = el("g", null, svg);
   el("circle", {r:120, fill:ctx.url("moonglow")}, moon);
   el("circle", {r:30, fill:"#f4f1e6", mask:ctx.url("moonmask")}, moon);
-  var wisps = el("g", null, svg);
-  [[150, 110, 380, 14, 0], [1250, 150, 420, 12, 1], [420, 195, 300, 9, 2], [1080, 80, 260, 8, 3], [1460, 230, 280, 9, 4], [80, 250, 260, 8, 5]].forEach(function(wd){
-    var g = el("g", {"class":"drift"}, wisps); g.style.animationDuration = (520 + wd[4]*70) + "s"; g.style.animationDelay = (-R()*500).toFixed(0) + "s";
-    var inner = el("g", {transform:"translate(" + (wd[0] - 800) + " 0)"}, g);
-    el("path", {d:blob(0, wd[1], [[0, 0, wd[2]/2, wd[3]], [wd[2]*.18, -wd[3]*.6, wd[2]*.3, wd[3]*.7], [-wd[2]*.2, wd[3]*.3, wd[2]*.28, wd[3]*.6]]), fill:ctx.url("cloud")}, inner);
-  });
+  // High wisps of cloud drifting slowly across, behind the mountains.
+  var clouds = makeClouds(ctx, [[150, 110, 470, 70, 0], [1250, 150, 520, 64, 1], [560, 196, 380, 48, 2], [1000, 80, 330, 44, 3], [1470, 232, 360, 50, 4], [60, 252, 330, 44, 5]].map(function(wd){
+    return {x:wd[0], y:wd[1], w:wd[2], h:wd[3], kind:"wisp", seed:11 + wd[4], dur:520 + wd[4]*70};
+  }));
+  var plumes = null;
 
   // The painted land: two canvases, the lower stage and the next one fading in over it.
   function canvasLayer(){
@@ -3356,7 +3475,7 @@ function buildWinter(ctx){
   var mistG = ctx.grad("linearGradient", "mist", {x1:0, y1:0, x2:0, y2:1}, [{offset:0, "stop-opacity":0}, {offset:.5, "stop-opacity":.6}, {offset:1, "stop-opacity":0}]);
   var mistR = el("g", {"class":"sway"}, front); mistR.style.animationDuration = "36s";
   el("rect", {x:-250, y:555, width:2100, height:90, fill:ctx.url("mist")}, mistR);
-  var driftG = el("g", null, front), sparkG = el("g", null, front), smokeG = el("g", null, front), lightsG = el("g", null, front);
+  var sparkG = el("g", null, front), smokeG = el("g", null, front), lightsG = el("g", null, front);
   var houses = [], lamps = [], overlayBuilt = false, driftBuilt = false;
   function applyLights(p){
     houses.forEach(function(hs){ var on = smooth(hs.th, hs.th + .03, p).toFixed(3); hs.nodes.forEach(function(n){ n.setAttribute("opacity", on); }); });
@@ -3400,15 +3519,22 @@ function buildWinter(ctx){
     }
   }
   function mulberryish(a){ return rng(a); }
-  // Snow blowing off the highest summits.
+  // Snow streaming off the highest summits on the wind: a banner fixed to
+  // the peak, lengthening and thinning in the gusts.
   function buildDrift(peaks){
     driftBuilt = true;
+    var items = [];
     (peaks || []).slice(0, 3).forEach(function(pk, k){
-      for(var q = 0; q < 3; q++){
-        var e = el("ellipse", {cx:f1(pk[0] + 4), cy:f1(pk[1] - 3 + q*5), rx:62, ry:12, fill:ctx.url("drift"), "class":"spin2"}, driftG);
-        e.style.animationDuration = (7 + k*1.6 + q*.9).toFixed(1) + "s"; e.style.animationDelay = (-q*2.6 - k*1.3).toFixed(1) + "s";
-      }
+      var s = k ? .68 : 1, w = 170*s, h = 44*s;
+      items.push({x:pk[0] - 3 + w/2, y:pk[1] + 6*s, w:w, h:h, kind:"plume", seed:31 + k, rot:-6 - 3*k, breath:5.5 + k*1.3});
     });
+    plumes = makeClouds(ctx, items);
+    tintPlumes();
+  }
+  function tintPlumes(){
+    if(!plumes || !cur) return;
+    plumes.tint(mix(cur.hor, WHITE, .75), mix(cur.mid, WHITE, .35));
+    plumes.show(.62*(1 - .75*nightNow)); plumes.motion(ctx.motion);
   }
 
   // Snow: a far layer of small flakes and a near one of big, slow ones.
@@ -3473,7 +3599,7 @@ function buildWinter(ctx){
   if(!ctx.thumb){ if(cache.out) buildOverlay(cache.out); if(cache.peaks) buildDrift(cache.peaks); }
 
   return {
-    resize:function(){ falls.forEach(function(f){ f.reset(); }); },
+    resize:function(){ falls.forEach(function(f){ f.reset(); }); clouds.fit(); if(plumes) plumes.fit(); },
     update:function(p){
       lastP = p;
       front.classList.toggle("still", !ctx.motion);   // Movement off pauses this layer too
@@ -3491,14 +3617,14 @@ function buildWinter(ctx){
       sunG.forEach(function(s2){ s2.setAttribute("stop-color", css(mix(c.hor, WHITE, .5))); });
       // The moon rises at nightfall and sets as the northern lights come out.
       set(moon, {transform:"translate(1230 " + f1(lerp(300, 130, smooth(.5, .85, p))) + ")", opacity:(smooth(.5, .6, p)*(1 - smooth(.88, .97, p))).toFixed(3)});
-      cloudG.forEach(function(s2){ s2.setAttribute("stop-color", css(c.cloud)); });
-      wisps.setAttribute("opacity", (.9 - .55*night).toFixed(3));
+      clouds.tint(c.cloud, mix(c.cloud, c.mid, .45));
+      clouds.show(.9 - .5*night); clouds.motion(ctx.motion);
       mistG.forEach(function(s2){ s2.setAttribute("stop-color", css(mix(c.hor, WHITE, .35))); });
       mistR.setAttribute("opacity", (.35 - .15*night).toFixed(3));
       applyLights(p);
       smokeG.setAttribute("fill", css(mix(mix(c.hor, WHITE, .5), c.top, .3*night)));
       smokeG.setAttribute("opacity", (.55 - .25*night).toFixed(3));
-      driftG.setAttribute("opacity", (.85*(1 - .75*night)).toFixed(3));
+      tintPlumes();
       sparkG.setAttribute("opacity", (1 - smooth(.3, .45, p)).toFixed(3));
       // Light flurries by day, steady snow through the night, stopping for the lights.
       var fall = (.3 + .7*smooth(.4, .56, p))*(1 - smooth(.84, .93, p));
@@ -3512,7 +3638,7 @@ function buildWinter(ctx){
       var fog = mix(la.fog, lb.fog, st.t).map(function(v){ return v*255; });
       return [c.top, c.mid, c.hor, snowC, fog];
     },
-    destroy:function(){ falls.forEach(function(f){ f.destroy(); }); landA.remove(); landB.remove(); front.remove(); }
+    destroy:function(){ falls.forEach(function(f){ f.destroy(); }); clouds.destroy(); if(plumes) plumes.destroy(); landA.remove(); landB.remove(); front.remove(); }
   };
 }
 
