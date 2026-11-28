@@ -4500,11 +4500,337 @@ function buildCountry(ctx){
   };
 }
 
+/* ============================================================
+   Dunes: a sea of sand running to the horizon, rendered as real
+   terrain: long windward slopes rising to knife-edge crests, steep
+   slip faces falling away from them, wind ripples close to us. A cool
+   dawn with the sun rising on the left and long shadows, a blazing
+   noon, a fiery sunset on the right; then night, the stars come out
+   and the Milky Way rises over the dunes, its core blazing overhead at
+   your goal, with shooting stars.
+   ============================================================ */
+var DunesArt = (function(){
+var A = WinterArt, perlin = A.perlin, mixc = A.mixc, mulberry = A.mulberry;
+function sm(a, b, v){ var t = (v - a)/(b - a); t = t < 0 ? 0 : t > 1 ? 1 : t; return t*t*(3 - 2*t); }
+function aces(v){ return Math.max(0, Math.min(1, (v*(2.51*v + .03))/(v*(2.43*v + .59) + .14))); }
+function frac(v){ return v - Math.floor(v); }
+var F = 900, HOR = 490, CAMH = 470, ZN = 520, ZF = 36000;
+
+// A dune's cross-section along the wind: a long rise to a sharp crest,
+// then the steep slip face down to the foot of the next.
+function profile(t){ var c = .76; return t < c ? Math.pow(t/c, 1.3) : 1 - Math.pow((t - c)/(1 - c), .9); }
+function height(x, z){
+  var wx = x + 1300*perlin(x/7000, z/7000, 3), wz = z + 1300*perlin(x/7000 + 4.1, z/7000, 4);
+  // Great dunes: long crests snaking across the view.
+  var s1 = (wx*.45 - wz*.89)/2600 + .5*perlin(wx/3600, wz/3600, 5);
+  var a1 = 330*(.62 + .5*perlin(wx/5200, wz/5200, 6));
+  var h = a1*profile(frac(s1));
+  // Smaller dunes running over their flanks at another angle.
+  var s2 = (wx*.82 - wz*.57)/460 + .7*perlin(wx/950, wz/950, 7);
+  h += 30*profile(frac(s2))*(.35 + .65*sm(-.3, .5, perlin(wx/1700, wz/1700, 8)));
+  // Far off they build into great ridges.
+  h += 300*sm(8000, 22000, z)*(.55 + .45*perlin(x/5200, 1.7, 9));
+  return h;
+}
+function terrainGrid(k, onDone){
+  var cols = Math.round(1600*k), ratio = k >= .5 ? 1.0075 : 1.02, steps = Math.ceil(Math.log(ZF/ZN)/Math.log(ratio));
+  var Z = new Float32Array(steps); for(var j = 0; j < steps; j++) Z[j] = ZN*Math.pow(ratio, j);
+  var Hh = new Float32Array(cols*steps), c = 0;
+  (function chunk(){
+    var t0 = performance.now();
+    while(c < cols && performance.now() - t0 < 12){
+      var u = (c/k - 800)/F;
+      for(var j = 0; j < steps; j++) Hh[c*steps + j] = height(u*Z[j], Z[j]);
+      c++;
+    }
+    if(c < cols) setTimeout(chunk, 0); else onDone({k:k, cols:cols, steps:steps, Z:Z, H:Hh, ratio:ratio});
+  })();
+}
+function sampleH(g, x, z){
+  if(z < ZN || z >= ZF) return -1e9;
+  var cf = (x/z*F + 800)*g.k, sf = Math.log(z/ZN)/Math.log(g.ratio);
+  var c0 = Math.floor(cf), s0 = Math.floor(sf);
+  if(c0 < 0 || c0 >= g.cols - 1 || s0 < 0 || s0 >= g.steps - 1) return -1e9;
+  var fc = cf - c0, fs = sf - s0, i = c0*g.steps + s0, H = g.H;
+  var a = H[i] + (H[i + 1] - H[i])*fs, b = H[i + g.steps] + (H[i + g.steps + 1] - H[i + g.steps])*fs;
+  return a + (b - a)*fc;
+}
+function unit(v){ var m = Math.hypot(v[0], v[1], v[2]); return [v[0]/m, v[1]/m, v[2]/m]; }
+// Cast shadows toward a sun (low suns throw the dunes' shadows a long way).
+function shadows(g, L, onDone){
+  var S = new Float32Array(g.cols*g.steps), c = 0;
+  (function chunk(){
+    var t0 = performance.now();
+    for(; c < g.cols && performance.now() - t0 < 12; c++){
+      var u = (c/g.k - 800)/F;
+      for(var j = 0; j < g.steps; j++){
+        var z = g.Z[j], x = u*z, y = g.H[c*g.steps + j] + 2, lit = 1, d = 12;
+        for(var q = 0; q < 30 && lit > 0; q++){
+          var th = sampleH(g, x + L[0]*d, z + L[2]*d), py = y + L[1]*d;
+          if(th > py) lit = 0;
+          else if(th > py - 14) lit = Math.min(lit, (py - th)/14);
+          d *= 1.19;
+        }
+        S[c*g.steps + j] = lit;
+      }
+    }
+    if(c < g.cols) setTimeout(chunk, 0); else onDone(S);
+  })();
+}
+function smoothColumns(img){ A.smoothColumns(img); }
+/* Paint the dunes for one light into an ImageData.
+   light: {L (toward the sun, or none at night), sun, sky, fog, fogDist, fogAmt, exposure, wrap} */
+function paintTerrain(g, S, img, light, cFrom, cTo){
+  var W = img.width, Hpx = img.height, D = img.data, k = g.k, st = g.steps, L = light.L, e = light.exposure || 1;
+  var SAND = [.86, .5, .26], CREST = [.94, .62, .36], DEEP = [.72, .36, .18], SCRUB = [.2, .17, .1];
+  for(var c = cFrom || 0; c < (cTo == null ? g.cols : Math.min(cTo, g.cols)); c++){
+    var u = (c/k - 800)/F, ybuf = Hpx, py = Hpx, pc = null;
+    var cl = Math.max(0, c - 2), cr = Math.min(g.cols - 1, c + 2);
+    for(var j = 2; j < st - 2; j++){
+      var z = g.Z[j], i = c*st + j, h = g.H[i];
+      var ys = (HOR - (h - CAMH)*F/z)*k;
+      if(ys >= ybuf) continue;
+      var x = u*z;
+      var dxw = (cr - cl)/k*z/F, dHdx = (g.H[cr*st + j] - g.H[cl*st + j])/dxw;
+      var dHdz = (g.H[i + 2] - g.H[i - 2])/(g.Z[j + 2] - g.Z[j - 2]);
+      var nx = -dHdx, ny = 1, nz = -dHdz, slope = Math.sqrt(dHdx*dHdx + dHdz*dHdz);
+      // Wind ripples near us, across the gentler slopes (not the slip faces).
+      var near = 1 - sm(600, 2200, z);
+      if(near > 0){
+        var ph = (x*.3 + z*.95)/7 + 2.4*perlin(x/80, z/80, 20), rp = Math.sin(ph*6.283);
+        var rk = near*(1 - sm(.3, .65, slope))*.1;
+        nx += rp*rk*.3; nz += rp*rk*.95;
+      }
+      var nm = Math.sqrt(nx*nx + ny*ny + nz*nz); nx /= nm; ny /= nm; nz /= nm;
+      var lam = 0;
+      if(L){ var wr = light.wrap || .05; lam = (nx*L[0] + ny*L[1] + nz*L[2] + wr)/(1 + wr); if(lam < 0) lam = 0; }
+      var sh = S ? S[i] : 1;
+      // Sand: brighter along the crests, deeper and redder in the hollows,
+      // a little scrub in some of the hollows.
+      var crestK = sm(.05, .6, -(g.H[cr*st + j] + g.H[cl*st + j] - 2*h)/(dxw*.5));
+      var pn = perlin(x/400, z/400, 21);
+      var hol = 1 - sm(10, 90, h - 60*sm(8000, 22000, z));
+      var alb = mixc(mixc(SAND, DEEP, hol*.6 + .2*pn), CREST, crestK*.6);
+      var scrub = hol*sm(.3, .55, perlin(x/55, z/55, 22))*(1 - sm(1500, 6000, z));
+      if(scrub > 0) alb = mixc(alb, SCRUB, scrub*.8);
+      var sunK = lam*sh, skyK = .22 + .5*ny;
+      var col = [aces(e*alb[0]*(light.sun[0]*sunK + light.sky[0]*skyK)), aces(e*alb[1]*(light.sun[1]*sunK + light.sky[1]*skyK)), aces(e*alb[2]*(light.sun[2]*sunK + light.sky[2]*skyK))];
+      var ft = (1 - Math.exp(-(z - ZN)/light.fogDist))*light.fogAmt;
+      col = mixc(col, light.fog, ft);
+      if(pc === null){ pc = col; py = ys; }
+      var top = Math.max(0, Math.ceil(ys)), span = py - ys || 1;
+      for(var row = top; row < ybuf; row++){
+        var t = (row - ys)/span; if(t > 1) t = 1; if(t < 0) t = 0;
+        var o = (row*W + c)*4;
+        D[o] = 255*Math.min(1, col[0] + (pc[0] - col[0])*t); D[o + 1] = 255*Math.min(1, col[1] + (pc[1] - col[1])*t); D[o + 2] = 255*Math.min(1, col[2] + (pc[2] - col[2])*t); D[o + 3] = 255;
+      }
+      if(top > 0 && ys > 0){
+        var o2 = ((top - 1)*W + c)*4, cov = top - ys;
+        D[o2] = 255*col[0]; D[o2 + 1] = 255*col[1]; D[o2 + 2] = 255*col[2]; D[o2 + 3] = 255*cov;
+      }
+      ybuf = top; py = ys; pc = col;
+    }
+  }
+}
+
+/* The Milky Way: a band of soft starlight across the sky, its core a
+   warm bright bulge broken by dark lanes of dust, with thousands of faint
+   stars crowding into it. Painted once (soft, so at a low resolution);
+   it rises by turning about a point on the horizon. */
+function milkyWay(cv, k, onDone){
+  var g = cv.getContext("2d"), W = cv.width, H = cv.height, img = g.createImageData(W, H), D = img.data, row = 0;
+  function fbm(x, y, s, o){ var v = 0, a = .5, f = 1, n = 0; for(var q = 0; q < o; q++){ v += a*perlin(x*f, y*f, s + q); n += a; a *= .5; f *= 2.1; } return v/n; }
+  (function chunk(){
+    var t0 = performance.now();
+    for(; row < H && performance.now() - t0 < 10; row++){
+      var Y = row/k;
+      for(var px = 0; px < W; px++){
+        var X = px/k, cy = 300 - (X - 800)*.36 + 40*perlin(X/500, .3, 31);
+        var wid = 105 + 35*perlin(X/380, 1.1, 32), d = (Y - cy)/wid;
+        var core = Math.exp(-Math.pow((X - 860)/420, 2));
+        var w = Math.exp(-d*d*(1.5 - .7*core));
+        if(w < .01){ continue; }
+        var cloud = .4 + .6*(.5 + fbm(X/220, (Y - cy)/55, 33, 4));
+        var dust = sm(.02, .3, fbm(X/190 + 3, (Y - cy)/12, 37, 3))*Math.exp(-d*d*3);
+        var I = w*cloud*(.3 + .62*core)*(1 - .62*dust);
+        var warm = core*Math.exp(-d*d);
+        var o = (row*W + px)*4;
+        D[o] = 255*Math.min(1, .72 + .28*warm); D[o + 1] = 255*Math.min(1, .78 + .1*warm); D[o + 2] = 255*Math.min(1, 1 - .3*warm); D[o + 3] = 255*Math.min(1, I*.85);
+      }
+    }
+    if(row < H){ setTimeout(chunk, 0); return; }
+    g.putImageData(img, 0, 0);
+    // Stars crowding into the band, and the brightest ones scattered wider.
+    var r = mulberry(77);
+    g.save(); g.scale(k, k);
+    for(var s = 0; s < 2600; s++){
+      var sx = r()*1600, along = sx, cy2 = 300 - (along - 800)*.36, sy = cy2 + (r() + r() + r() - 1.5)*150;
+      if(sy < 0 || sy > H/k) continue;
+      var br = r(), sz = .5 + br*br*1.3;
+      g.fillStyle = "rgba(255,248,236," + (.25 + .6*br).toFixed(2) + ")";
+      g.fillRect(sx, sy, sz, sz);
+    }
+    g.restore();
+    onDone(cv);
+  })();
+}
+return {terrainGrid:terrainGrid, shadows:shadows, paintTerrain:paintTerrain, smoothColumns:smoothColumns, milkyWay:milkyWay, unit:unit, HOR:HOR};
+})();
+
+// The light at each stage: a cool dawn (sun low on the left), a blazing
+// noon, a fiery sunset (low on the right), and a starlit night.
+var DUNES_LIGHTS = [
+ {L:DunesArt.unit([-.92, .2, .3]), sun:[1.35, .92, .76], sky:[.4, .45, .66], fog:[.78, .72, .8], fogDist:9000, fogAmt:.75, exposure:1.05},
+ {L:DunesArt.unit([-.55, .75, .3]), sun:[1.4, 1.22, .98], sky:[.36, .46, .74], fog:[.9, .8, .68], fogDist:14000, fogAmt:.45, exposure:.95},
+ {L:DunesArt.unit([.92, .17, -.2]), sun:[1.9, .86, .42], sky:[.3, .3, .58], fog:[.95, .58, .42], fogDist:8000, fogAmt:.75, exposure:1.05},
+ {L:DunesArt.unit([-.25, .8, .45]), sun:[.05, .06, .11], sky:[.1, .13, .28], fog:[.07, .09, .19], fogDist:9000, fogAmt:.7, exposure:1.6, wrap:.3}
+];
+var DUNES_STOPS = [[0, 0], [.25, 1], [.45, 2], [.6, 3], [1, 3]];
+var DUNES_SKY = [
+ {p:0,   top:"#4a5f9a", mid:"#c4a6b8", hor:"#f6c49a", cloud:"#ffd8c8", cshade:"#9a8ab0", sun:"#ffe0b8"},
+ {p:.25, top:"#2f6fc4", mid:"#7fb4e8", hor:"#e8dcc4", cloud:"#ffffff", cshade:"#c8d0e0", sun:"#fffaf0"},
+ {p:.45, top:"#3b3a7a", mid:"#d6705a", hor:"#ffb050", cloud:"#ffb088", cshade:"#8a4a6a", sun:"#ffc070"},
+ {p:.52, top:"#1c2050", mid:"#4a3266", hor:"#b8584e", cloud:"#5a3a5a", cshade:"#2a2040", sun:"#ff9050"},
+ {p:.6,  top:"#070b1e", mid:"#0e1634", hor:"#1c2648", cloud:"#1a2038", cshade:"#0c1020", sun:"#ff9050"},
+ {p:1,   top:"#04060f", mid:"#0a1028", hor:"#16203e", cloud:"#10182c", cshade:"#080c18", sun:"#ff9050"}
+];
+// The sun: up on the left at dawn, high at noon, down on the right at sunset.
+var DUNES_SUN = [[0, 170, 470], [.25, 760, 70], [.45, 1430, 468], [.55, 1490, 570], [1, 1490, 570]];
+function dunesStage(p){ return stageFrom(DUNES_STOPS, p); }
+function dunesSun(p){
+  for(var i = 1; i < DUNES_SUN.length; i++) if(p <= DUNES_SUN[i][0]){ var a = DUNES_SUN[i - 1], b = DUNES_SUN[i], t = smooth(0, 1, (p - a[0])/((b[0] - a[0]) || 1)); return [lerp(a[1], b[1], t), lerp(a[2], b[2], t)]; }
+  var l = DUNES_SUN[DUNES_SUN.length - 1]; return [l[1], l[2]];
+}
+var DUNES_ART_VERSION = "d3";
+var DUNES_SPEC = {id:"dunes", ver:DUNES_ART_VERSION, n:DUNES_LIGHTS.length,
+  // The dunes' heights, once for every stage.
+  prep:function(c, done){ DunesArt.terrainGrid(c.k, function(g){ c.grid = g; done(); }); },
+  paint:function(c, i, cv, done){
+    var g = c.grid, light = DUNES_LIGHTS[i], cx = cv.getContext("2d"), img = cx.createImageData(cv.width, cv.height), col = 0;
+    function paint(S){
+      (function chunk(){
+        var t0 = performance.now();
+        while(col < g.cols && performance.now() - t0 < 10){ DunesArt.paintTerrain(g, S, img, light, col, col + 24); col += 24; }
+        if(col < g.cols){ setTimeout(chunk, 0); return; }
+        setTimeout(function(){ DunesArt.smoothColumns(img); cx.putImageData(img, 0, 0); done({v:1}); }, 0);
+      })();
+    }
+    // Each sun throws its own shadows (none at night).
+    if(light.L && i < 3) DunesArt.shadows(g, light.L, paint); else paint(null);
+  }};
+// The Milky Way, painted once per size and kept while the app is open.
+var milkyCache = {};
+function milkyFor(k, cb){
+  var key = k.toFixed(2), m = milkyCache[key];
+  if(m){ if(m.cv) cb(m.cv); else m.wait.push(cb); return; }
+  m = milkyCache[key] = {cv:null, wait:[cb]};
+  var cv = document.createElement("canvas"); cv.width = Math.round(1600*k); cv.height = Math.round(620*k);
+  DunesArt.milkyWay(cv, k, function(){ m.cv = cv; m.wait.forEach(function(f){ f(cv); }); m.wait = []; });
+}
+
+function buildDunes(ctx){
+  var svg = ctx.svg, R = rng(3301);
+  var sky = ctx.grad("linearGradient", "sky", {x1:0, y1:0, x2:0, y2:1}, [{offset:0}, {offset:.55}, {offset:1}]);
+  var sunG = ctx.grad("radialGradient", "sunglow", null, [{offset:0, "stop-opacity":.95}, {offset:.18, "stop-opacity":.42}, {offset:1, "stop-opacity":0}]);
+  ctx.grad("linearGradient", "shoot", {x1:0, y1:0, x2:1, y2:0}, [{offset:0, "stop-color":"#fff", "stop-opacity":0}, {offset:1, "stop-color":"#fff", "stop-opacity":1}]);
+  el("rect", {width:W, height:H, fill:ctx.url("sky")}, svg);
+  var stars = el("g", null, svg);
+  for(var i = 0; i < 240; i++){
+    var c = el("circle", {cx:f1(R()*W), cy:f1(R()*480), r:(.45 + R()*R()*1.6).toFixed(2), fill:"#fff", "class":"tw"}, stars);
+    c.style.animationDelay = (-R()*3.2).toFixed(2) + "s"; c.style.animationDuration = (2 + R()*3).toFixed(2) + "s";
+  }
+  var sunAt = el("g", null, svg); el("circle", {r:460, fill:ctx.url("sunglow")}, sunAt);
+  var sunDisc = el("circle", {r:26}, sunAt);
+  var shootLayer = el("g", null, svg);
+
+  // The Milky Way: a painted band behind the dunes that turns up into the
+  // sky as the night goes on (a transform on its own layer: nothing repaints).
+  var mwWrap = document.createElement("div"), mwStage = document.createElement("div"), mwCv = null;
+  mwWrap.className = "scn"; mwWrap.setAttribute("aria-hidden", "true"); mwWrap.style.pointerEvents = "none"; mwWrap.style.opacity = "0";
+  mwStage.style.cssText = "position:absolute;left:0;top:0;width:1600px;height:900px;transform-origin:0 0";
+  mwWrap.appendChild(mwStage); ctx.host.appendChild(mwWrap);
+  function mwFit(){ var v = ctx.view, s = v.s || 1; mwStage.style.transform = "translate(" + ((v.w - 1600*s)/2).toFixed(1) + "px," + ((v.h - 900*s)/2).toFixed(1) + "px) scale(" + s.toFixed(4) + ")"; }
+  mwFit();
+  var dpr = window.devicePixelRatio || 1;
+  milkyFor(ctx.thumb ? .2 : clamp((ctx.view.s || 1)*dpr*.5, .3, .6), function(src){
+    if(!ctx.alive) return;
+    mwCv = document.createElement("canvas"); mwCv.width = src.width; mwCv.height = src.height; mwCv.getContext("2d").drawImage(src, 0, 0);
+    mwCv.style.cssText = "position:absolute;left:0;top:0;width:1600px;height:620px;transform-origin:1250px 600px";
+    mwStage.appendChild(mwCv);
+    if(lastP != null) mwPose(lastP);
+  });
+  function mwPose(p){
+    if(!mwCv) return;
+    mwCv.style.transform = "rotate(" + lerp(-34, 0, smooth(.56, 1, p)).toFixed(2) + "deg)";
+  }
+  // Thin cloud at dawn and sunset.
+  var clouds = makeClouds(ctx, [[260, 150, 460, 60, 0], [1150, 110, 520, 64, 1], [700, 230, 380, 50, 2], [1450, 250, 340, 46, 3]].map(function(wd){
+    return {x:wd[0], y:wd[1], w:wd[2], h:wd[3], kind:"wisp", seed:41 + wd[4], dur:600 + wd[4]*80};
+  }));
+  // The dunes.
+  var land = artLand(ctx, dunesStage);
+
+  // A shooting star now and then once the Milky Way is out, more at your goal.
+  var R2 = rng(9), nextShot = Date.now() + 8000 + Math.random()*20000, pNow = 0;
+  function shoot(){
+    var v = ctx.view, x = v.x0 + v.vw*(.12 + R2()*.7), y = 40 + R2()*240;
+    var ang = R2() < .5 ? 16 + R2()*26 : 140 + R2()*26, len = 150 + R2()*110;
+    var g = el("g", {transform:"translate(" + f1(x) + " " + f1(y) + ") rotate(" + f1(ang) + ")"}, shootLayer);
+    var rr = el("rect", {x:-len, y:-1.3, width:len, height:2.6, rx:1.3, fill:ctx.url("shoot")}, g);
+    var head = el("circle", {r:2.4, fill:"#fff"}, g);
+    var frames = [{transform:"translateX(0)", opacity:0}, {opacity:1, offset:.15}, {opacity:1, offset:.7}, {transform:"translateX(" + (280 + R2()*180).toFixed(0) + "px)", opacity:0}];
+    var o = {duration:800 + R2()*500, easing:"cubic-bezier(.3,.6,.4,1)"};
+    if(rr.animate){ rr.animate(frames, o); head.animate(frames, o).onfinish = function(){ g.remove(); }; } else g.remove();
+  }
+  (function loop(){
+    ctx.later(function(){
+      if(pNow > .8 && ctx.lively() && Date.now() >= nextShot){
+        shoot();
+        nextShot = Date.now() + (pNow > .95 ? 9000 + Math.random()*22000 : 30000 + Math.random()*60000);
+      }
+      loop();
+    }, 3000);
+  })();
+
+  var k = ctx.thumb ? .2 : Math.round(clamp((ctx.view.s || 1)*dpr*.85, .5, 1.2)*20)/20;
+  var cache = artCacheFor(DUNES_SPEC, k), lastP = null, cur = null;
+  cache.listeners.push(function(){ if(!ctx.alive) return false; if(lastP != null) land.show(cache, lastP); });
+
+  return {
+    resize:function(){ clouds.fit(); mwFit(); },
+    update:function(p){
+      lastP = p; pNow = p;
+      var st = dunesStage(p);
+      artWant(cache, [st.i, st.j]);
+      land.show(cache, p);
+      var c = keyed(DUNES_SKY, p, ["top", "mid", "hor", "cloud", "cshade", "sun"]); cur = c;
+      set(sky[0], {"stop-color":css(c.top)}); set(sky[1], {"stop-color":css(c.mid)}); set(sky[2], {"stop-color":css(c.hor)});
+      var sp = dunesSun(p);
+      set(sunAt, {transform:"translate(" + f1(sp[0]) + " " + f1(sp[1]) + ")", opacity:(1 - smooth(.5, .57, p)).toFixed(3)});
+      sunG.forEach(function(s2){ s2.setAttribute("stop-color", css(c.sun)); });
+      sunDisc.setAttribute("fill", css(mix(c.sun, WHITE, .6)));
+      stars.setAttribute("opacity", smooth(.5, .64, p).toFixed(3));
+      mwWrap.style.opacity = (smooth(.55, .82, p)*.95).toFixed(3);
+      mwPose(p);
+      clouds.tint(c.cloud, c.cshade); clouds.show(.85*(1 - .7*smooth(.5, .62, p))*(1 - .5*smooth(.15, .25, p)*(1 - smooth(.35, .42, p)))); clouds.motion(ctx.motion);
+    },
+    tones:function(){
+      var c = cur || keyed(DUNES_SKY, 0, ["top", "mid", "hor"]), st = dunesStage(lastP || 0);
+      var la = DUNES_LIGHTS[st.i], lb = DUNES_LIGHTS[st.j], sand = [.86, .5, .26];
+      function lit(l){ var e = l.exposure || 1, s = l.L ? .8 : 0; return [0, 1, 2].map(function(q){ var v = e*sand[q]*(l.sun[q]*s + l.sky[q]*.7); return Math.max(0, Math.min(1, (v*(2.51*v + .03))/(v*(2.43*v + .59) + .14)))*255; }); }
+      var fog = mix(la.fog, lb.fog, st.t).map(function(v){ return v*255; });
+      return [c.top, c.mid, c.hor, mix(lit(la), lit(lb), st.t), fog];
+    },
+    destroy:function(){ clouds.destroy(); land.destroy(); mwWrap.remove(); }
+  };
+}
+
 var DEFS = {
   // still: the moment "Scene follows: Nothing" holds.
   valley:{name:"Valley", blurb:"The sun sets as you work, night falls, and it rises when you hit your goal.", time:true, sample:.44, still:.33, build:buildValley},
   countryside:{name:"Countryside", blurb:"A cottage garden under great old oaks: a misty dawn, the daisies opening, a bright summer day, then golden hour through the trees. At your goal a golden sunset, the windows lit and fireflies in the meadow.", sample:.72, still:.72, build:buildCountry},
   rain:{name:"Rain", blurb:"Light rain to start, a downpour by mid-goal, then it clears to a rainbow when you hit your goal.", sample:.95, still:.5, build:buildRain},
+  dunes:{name:"Dunes", blurb:"A sea of sand dunes: a cool dawn, a blazing noon and a fiery sunset, then night falls and the Milky Way rises over the dunes. At your goal its core blazes overhead, with shooting stars.", sample:.45, still:1, build:buildDunes},
   winter:{name:"Winter", blurb:"An alpine village under a snowy massif: morning alpenglow, a bright afternoon, a pink sunset, then a moonlit snowy night as the windows light up. The northern lights come out at your goal.", sample:.05, still:.66, build:buildWinter}
 };
 
@@ -6813,7 +7139,7 @@ function previewAmbient(){
 function ambientChoice(){
   var a = state.settings.ambient || "off";
   if(a !== "scene") return a;
-  return {valley:"wind", countryside:"birds", rain:"rain", winter:"fire"}[sceneId] || "off";
+  return {valley:"wind", countryside:"birds", rain:"rain", winter:"fire", dunes:"wind"}[sceneId] || "off";
 }
 // Called from renderClock (every tick) and on any relevant change; it only
 // touches the audio when something actually changed.
