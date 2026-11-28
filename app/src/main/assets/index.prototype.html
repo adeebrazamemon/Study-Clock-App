@@ -3094,9 +3094,9 @@ var artCaches = {}, artPruned = {};
 function artNotify(c, i){ c.listeners = c.listeners.filter(function(fn){ return fn(i) !== false; }); }
 function artCacheFor(spec, k){
   var key = spec.id + ":" + k.toFixed(2), c = artCaches[key];
-  if(c) return c;
+  if(c){ c.users = (c.users || 0) + 1; return c; }
   var base = spec.id + ":" + spec.ver + ":" + k.toFixed(2);
-  c = artCaches[key] = {spec:spec, k:k, base:base, frames:[], queue:[], busy:false, listeners:[], ready:false, started:false, meta:null, want:null, thumb:k < .3};
+  c = artCaches[key] = {spec:spec, k:k, base:base, frames:[], queue:[], busy:false, listeners:[], ready:false, started:false, meta:null, want:null, thumb:k < .3, users:1};
   if(!artPruned[spec.id]){ artPruned[spec.id] = true; ArtStore.prune(spec.id + ":", spec.id + ":" + spec.ver + ":"); }
   // Saved renders first: if every stage is there, nothing needs painting.
   ArtStore.get(base + ":meta").then(function(meta){
@@ -3113,6 +3113,20 @@ function artCacheFor(spec, k){
     for(var i = 0; i < spec.n; i++) if(!c.frames[i]){ artStart(c); break; }
   });
   return c;
+}
+// Each mount holds its cache; when the last lets go, the stages leave memory
+// (they're kept on the device, so coming back is quick) and painting stops.
+function artRelease(c){
+  c.users = Math.max(0, (c.users || 1) - 1);
+  if(c.users || c.thumb) return;
+  setTimeout(function(){
+    if(c.users) return;
+    c.queue = [];
+    var key = c.spec.id + ":" + c.k.toFixed(2);
+    if(artCaches[key] === c) delete artCaches[key];
+    c.frames.forEach(function(f){ if(f && f.close) f.close(); });
+    c.frames = [];
+  }, 4000);
 }
 function artStart(c){
   if(c.started) return;
@@ -3415,7 +3429,7 @@ function buildWinter(ctx){
       var fog = mix(la.fog, lb.fog, st.t).map(function(v){ return v*255; });
       return [c.top, c.mid, c.hor, snowC, fog];
     },
-    destroy:function(){ falls.forEach(function(f){ f.destroy(); }); clouds.destroy(); if(plumes) plumes.destroy(); land.destroy(); front.remove(); }
+    destroy:function(){ falls.forEach(function(f){ f.destroy(); }); clouds.destroy(); if(plumes) plumes.destroy(); land.destroy(); front.remove(); artRelease(cache); }
   };
 }
 
@@ -4496,7 +4510,7 @@ function buildCountry(ctx){
       var fog = mix(la.fog, lb.fog, st.t).map(function(v){ return v*255; });
       return [c.top, c.mid, c.hor, g, fog];
     },
-    destroy:function(){ clouds.destroy(); land.destroy(); front.remove(); }
+    destroy:function(){ clouds.destroy(); land.destroy(); front.remove(); artRelease(cache); }
   };
 }
 
@@ -4528,8 +4542,8 @@ function height(x, z){
   // Smaller dunes running over their flanks at another angle.
   var s2 = (wx*.82 - wz*.57)/460 + .7*perlin(wx/950, wz/950, 7);
   h += 30*profile(frac(s2))*(.35 + .65*sm(-.3, .5, perlin(wx/1700, wz/1700, 8)));
-  // Far off they build into great ridges.
-  h += 300*sm(8000, 22000, z)*(.55 + .45*perlin(x/5200, 1.7, 9));
+  // Far off they build into great ridges standing on the horizon.
+  h += 820*sm(9000, 24000, z)*(.42 + .58*perlin(x/5200, 1.7, 9));
   return h;
 }
 function terrainGrid(k, onDone){
@@ -4550,7 +4564,8 @@ function sampleH(g, x, z){
   if(z < ZN || z >= ZF) return -1e9;
   var cf = (x/z*F + 800)*g.k, sf = Math.log(z/ZN)/Math.log(g.ratio);
   var c0 = Math.floor(cf), s0 = Math.floor(sf);
-  if(c0 < 0 || c0 >= g.cols - 1 || s0 < 0 || s0 >= g.steps - 1) return -1e9;
+  if(s0 < 0 || s0 >= g.steps - 1) return -1e9;
+  if(c0 < 0){ c0 = 0; cf = 0; } else if(c0 >= g.cols - 1){ c0 = g.cols - 2; cf = c0 + 1; }
   var fc = cf - c0, fs = sf - s0, i = c0*g.steps + s0, H = g.H;
   var a = H[i] + (H[i + 1] - H[i])*fs, b = H[i + g.steps] + (H[i + g.steps + 1] - H[i + g.steps])*fs;
   return a + (b - a)*fc;
@@ -4582,7 +4597,7 @@ function smoothColumns(img){ A.smoothColumns(img); }
    light: {L (toward the sun, or none at night), sun, sky, fog, fogDist, fogAmt, exposure, wrap} */
 function paintTerrain(g, S, img, light, cFrom, cTo){
   var W = img.width, Hpx = img.height, D = img.data, k = g.k, st = g.steps, L = light.L, e = light.exposure || 1;
-  var SAND = [.86, .5, .26], CREST = [.94, .62, .36], DEEP = [.72, .36, .18], SCRUB = [.2, .17, .1];
+  var SAND = [.86, .5, .26], CREST = [.94, .62, .36], DEEP = [.72, .36, .18];
   for(var c = cFrom || 0; c < (cTo == null ? g.cols : Math.min(cTo, g.cols)); c++){
     var u = (c/k - 800)/F, ybuf = Hpx, py = Hpx, pc = null;
     var cl = Math.max(0, c - 2), cr = Math.min(g.cols - 1, c + 2);
@@ -4611,8 +4626,6 @@ function paintTerrain(g, S, img, light, cFrom, cTo){
       var pn = perlin(x/400, z/400, 21);
       var hol = 1 - sm(10, 90, h - 60*sm(8000, 22000, z));
       var alb = mixc(mixc(SAND, DEEP, hol*.6 + .2*pn), CREST, crestK*.6);
-      var scrub = hol*sm(.3, .55, perlin(x/55, z/55, 22))*(1 - sm(1500, 6000, z));
-      if(scrub > 0) alb = mixc(alb, SCRUB, scrub*.8);
       var sunK = lam*sh, skyK = .22 + .5*ny;
       var col = [aces(e*alb[0]*(light.sun[0]*sunK + light.sky[0]*skyK)), aces(e*alb[1]*(light.sun[1]*sunK + light.sky[1]*skyK)), aces(e*alb[2]*(light.sun[2]*sunK + light.sky[2]*skyK))];
       var ft = (1 - Math.exp(-(z - ZN)/light.fogDist))*light.fogAmt;
@@ -4674,34 +4687,54 @@ function milkyWay(cv, k, onDone){
     onDone(cv);
   })();
 }
-return {terrainGrid:terrainGrid, shadows:shadows, paintTerrain:paintTerrain, smoothColumns:smoothColumns, milkyWay:milkyWay, unit:unit, HOR:HOR};
+// Points along the near crest: in a few columns, the last ground we see
+// before the slip face drops out of sight behind it.
+function crests(g){
+  var out = [];
+  [.18, .4, .6, .8].forEach(function(f){
+    var c = Math.round(f*(g.cols - 1)), ybuf = 1e9, last = null, hidden = 0;
+    for(var j = 0; j < g.steps; j++){
+      var z = g.Z[j]; if(z > 3000) break;
+      var y = HOR - (g.H[c*g.steps + j] - CAMH)*F/z;
+      if(y < ybuf){ if(hidden >= 6 && last && last[2] > 700) break; ybuf = y; last = [c/g.k, y, z]; hidden = 0; }
+      else hidden++;
+    }
+    if(last && hidden >= 6) out.push([Math.round(last[0]), Math.round(last[1])]);
+  });
+  return out;
+}
+return {terrainGrid:terrainGrid, shadows:shadows, paintTerrain:paintTerrain, smoothColumns:smoothColumns, milkyWay:milkyWay, unit:unit, crests:crests, HOR:HOR};
 })();
 
 // The light at each stage: a cool dawn (sun low on the left), a blazing
 // noon, a fiery sunset (low on the right), and a starlit night.
 var DUNES_LIGHTS = [
- {L:DunesArt.unit([-.92, .2, .3]), sun:[1.35, .92, .76], sky:[.4, .45, .66], fog:[.78, .72, .8], fogDist:9000, fogAmt:.75, exposure:1.05},
- {L:DunesArt.unit([-.55, .75, .3]), sun:[1.4, 1.22, .98], sky:[.36, .46, .74], fog:[.9, .8, .68], fogDist:14000, fogAmt:.45, exposure:.95},
- {L:DunesArt.unit([.92, .17, -.2]), sun:[1.9, .86, .42], sky:[.3, .3, .58], fog:[.95, .58, .42], fogDist:8000, fogAmt:.75, exposure:1.05},
- {L:DunesArt.unit([-.25, .8, .45]), sun:[.05, .06, .11], sky:[.1, .13, .28], fog:[.07, .09, .19], fogDist:9000, fogAmt:.7, exposure:1.6, wrap:.3}
+ {L:DunesArt.unit([-.94, .2, .15]), sun:[1.35, .92, .76], sky:[.4, .45, .66], fog:[.78, .72, .8], fogDist:9000, fogAmt:.75, exposure:1.05},
+ {L:DunesArt.unit([-.72, .6, .25]), sun:[1.5, 1.2, .92], sky:[.38, .47, .72], fog:[.86, .8, .76], fogDist:12000, fogAmt:.55, exposure:1},
+ {L:DunesArt.unit([-.2, .95, .25]), sun:[1.4, 1.25, 1.02], sky:[.36, .46, .74], fog:[.9, .82, .7], fogDist:14000, fogAmt:.45, exposure:.95},
+ {L:DunesArt.unit([.7, .6, .2]), sun:[1.55, 1.15, .78], sky:[.36, .42, .66], fog:[.92, .78, .62], fogDist:12000, fogAmt:.5, exposure:1},
+ {L:DunesArt.unit([.94, .17, .12]), sun:[1.9, .86, .42], sky:[.3, .3, .58], fog:[.95, .58, .42], fogDist:8000, fogAmt:.75, exposure:1.05},
+ {L:DunesArt.unit([-.25, .8, .45]), sun:[.06, .07, .12], sky:[.13, .17, .34], fog:[.08, .1, .21], fogDist:9000, fogAmt:.7, exposure:1.7, wrap:.3}
 ];
-var DUNES_STOPS = [[0, 0], [.25, 1], [.45, 2], [.6, 3], [1, 3]];
+var DUNES_STOPS = [[0, 0], [.09, 1], [.2, 2], [.32, 3], [.45, 4], [.6, 5], [1, 5]];
 var DUNES_SKY = [
  {p:0,   top:"#4a5f9a", mid:"#c4a6b8", hor:"#f6c49a", cloud:"#ffd8c8", cshade:"#9a8ab0", sun:"#ffe0b8"},
- {p:.25, top:"#2f6fc4", mid:"#7fb4e8", hor:"#e8dcc4", cloud:"#ffffff", cshade:"#c8d0e0", sun:"#fffaf0"},
+ {p:.09, top:"#3c68b4", mid:"#9cbce0", hor:"#f0d6b8", cloud:"#fff2e8", cshade:"#b8b8d0", sun:"#fff0d8"},
+ {p:.2,  top:"#2f6fc4", mid:"#7fb4e8", hor:"#e8dcc4", cloud:"#ffffff", cshade:"#c8d0e0", sun:"#fffaf0"},
+ {p:.32, top:"#3566b4", mid:"#8fb4e0", hor:"#f0d0a0", cloud:"#fff4e0", cshade:"#c8b8c0", sun:"#ffe8c0"},
  {p:.45, top:"#3b3a7a", mid:"#d6705a", hor:"#ffb050", cloud:"#ffb088", cshade:"#8a4a6a", sun:"#ffc070"},
  {p:.52, top:"#1c2050", mid:"#4a3266", hor:"#b8584e", cloud:"#5a3a5a", cshade:"#2a2040", sun:"#ff9050"},
  {p:.6,  top:"#070b1e", mid:"#0e1634", hor:"#1c2648", cloud:"#1a2038", cshade:"#0c1020", sun:"#ff9050"},
  {p:1,   top:"#04060f", mid:"#0a1028", hor:"#16203e", cloud:"#10182c", cshade:"#080c18", sun:"#ff9050"}
 ];
-// The sun: up on the left at dawn, high at noon, down on the right at sunset.
-var DUNES_SUN = [[0, 170, 470], [.25, 760, 70], [.45, 1430, 468], [.55, 1490, 570], [1, 1490, 570]];
+// The sun: up on the left at dawn, across the sky, down on the right at sunset.
+var DUNES_SUN = [[0, 170, 470], [.09, 380, 250], [.2, 760, 70], [.32, 1140, 240], [.45, 1430, 468], [.55, 1490, 570], [1, 1490, 570]];
 function dunesStage(p){ return stageFrom(DUNES_STOPS, p); }
 function dunesSun(p){
   for(var i = 1; i < DUNES_SUN.length; i++) if(p <= DUNES_SUN[i][0]){ var a = DUNES_SUN[i - 1], b = DUNES_SUN[i], t = smooth(0, 1, (p - a[0])/((b[0] - a[0]) || 1)); return [lerp(a[1], b[1], t), lerp(a[2], b[2], t)]; }
   var l = DUNES_SUN[DUNES_SUN.length - 1]; return [l[1], l[2]];
 }
-var DUNES_ART_VERSION = "d3";
+var DUNES_ART_VERSION = "d5";
 var DUNES_SPEC = {id:"dunes", ver:DUNES_ART_VERSION, n:DUNES_LIGHTS.length,
   // The dunes' heights, once for every stage.
   prep:function(c, done){ DunesArt.terrainGrid(c.k, function(g){ c.grid = g; done(); }); },
@@ -4712,11 +4745,11 @@ var DUNES_SPEC = {id:"dunes", ver:DUNES_ART_VERSION, n:DUNES_LIGHTS.length,
         var t0 = performance.now();
         while(col < g.cols && performance.now() - t0 < 10){ DunesArt.paintTerrain(g, S, img, light, col, col + 24); col += 24; }
         if(col < g.cols){ setTimeout(chunk, 0); return; }
-        setTimeout(function(){ DunesArt.smoothColumns(img); cx.putImageData(img, 0, 0); done({v:1}); }, 0);
+        setTimeout(function(){ DunesArt.smoothColumns(img); cx.putImageData(img, 0, 0); done({crests:DunesArt.crests(g)}); }, 0);
       })();
     }
     // Each sun throws its own shadows (none at night).
-    if(light.L && i < 3) DunesArt.shadows(g, light.L, paint); else paint(null);
+    if(i < 5) DunesArt.shadows(g, light.L, paint); else paint(null);
   }};
 // The Milky Way, painted once per size and kept while the app is open.
 var milkyCache = {};
@@ -4793,11 +4826,28 @@ function buildDunes(ctx){
   })();
 
   var k = ctx.thumb ? .2 : Math.round(clamp((ctx.view.s || 1)*dpr*.85, .5, 1.2)*20)/20;
-  var cache = artCacheFor(DUNES_SPEC, k), lastP = null, cur = null;
-  cache.listeners.push(function(){ if(!ctx.alive) return false; if(lastP != null) land.show(cache, lastP); });
+  var cache = artCacheFor(DUNES_SPEC, k), lastP = null, cur = null, blow = null;
+  function buildBlow(pts){
+    blow = makeClouds(ctx, pts.map(function(pt, n){
+      return {x:pt[0] - 4 + 85, y:pt[1] - 6, w:170, h:44, kind:"plume", seed:51 + n, rot:-9 - 3*(n % 2), breath:4.5 + n*.9};
+    }));
+    if(lastP != null) tintBlow(lastP);
+  }
+  function tintBlow(p){
+    if(!blow || !cur) return;
+    blow.tint(mix(cur.hor, [236, 186, 130], .6), mix(cur.mid, [196, 140, 96], .6));
+    blow.show(.2*smooth(.04, .12, p)*(1 - smooth(.4, .47, p)));
+    blow.motion(ctx.motion);
+  }
+  cache.listeners.push(function(){
+    if(!ctx.alive) return false;
+    if(!blow && !ctx.thumb && cache.meta && cache.meta.crests) buildBlow(cache.meta.crests);
+    if(lastP != null) land.show(cache, lastP);
+  });
+  if(!ctx.thumb && cache.meta && cache.meta.crests) buildBlow(cache.meta.crests);
 
   return {
-    resize:function(){ clouds.fit(); mwFit(); },
+    resize:function(){ clouds.fit(); mwFit(); if(blow) blow.fit(); },
     update:function(p){
       lastP = p; pNow = p;
       var st = dunesStage(p);
@@ -4812,7 +4862,8 @@ function buildDunes(ctx){
       stars.setAttribute("opacity", smooth(.5, .64, p).toFixed(3));
       mwWrap.style.opacity = (smooth(.55, .82, p)*.95).toFixed(3);
       mwPose(p);
-      clouds.tint(c.cloud, c.cshade); clouds.show(.85*(1 - .7*smooth(.5, .62, p))*(1 - .5*smooth(.15, .25, p)*(1 - smooth(.35, .42, p)))); clouds.motion(ctx.motion);
+      clouds.tint(c.cloud, c.cshade); clouds.show(.85*(1 - .7*smooth(.5, .62, p))*(1 - .5*smooth(.12, .2, p)*(1 - smooth(.32, .42, p)))); clouds.motion(ctx.motion);
+      tintBlow(p);
     },
     tones:function(){
       var c = cur || keyed(DUNES_SKY, 0, ["top", "mid", "hor"]), st = dunesStage(lastP || 0);
@@ -4821,7 +4872,7 @@ function buildDunes(ctx){
       var fog = mix(la.fog, lb.fog, st.t).map(function(v){ return v*255; });
       return [c.top, c.mid, c.hor, mix(lit(la), lit(lb), st.t), fog];
     },
-    destroy:function(){ clouds.destroy(); land.destroy(); mwWrap.remove(); }
+    destroy:function(){ clouds.destroy(); if(blow) blow.destroy(); land.destroy(); mwWrap.remove(); artRelease(cache); }
   };
 }
 
@@ -6944,16 +6995,29 @@ var Ambient = (function(){
   /* ----- recordings -----
      Rain, wind, birds, fire and library are real recordings (CC0, bundled in
      sounds/, credits in sounds/CREDITS.txt). Each is decoded at 32 kHz
-     (plenty for ambience, a third less memory than 48k), kept to ~100 s, its
-     last 2 s crossfaded into its start so the loop has no seam, and evened
-     out to one loudness. Only the sound playing keeps its recordings in
-     memory. If a file can't be had, the synthesised version plays instead. */
-  var recs = {}, REC_RATE = 32000, REC_MAX = 100;
+     (plenty for ambience; the library's whispers and room tone at 24), and
+     made into a seamless loop of up to ~105 s: any fade at the recording's
+     ends is skipped, the join is put where two stretches sound alike (the
+     same loudness, and quiet: not mid-whisper or mid-crackle) and
+     crossfaded over 4 s, and the loudness is evened out. Only the sound
+     playing keeps its recordings in memory. If a file can't be had, the
+     synthesised version plays instead.
+     On the web a whole recording takes a while to arrive on a slow
+     connection, so the first ~10 s of each is fetched on its own (a byte
+     range) as the clock opens: a sound starts at once from that, and hands
+     over to the full loop when it's in. (The app reads them from its own
+     files, so it needs none of this.) */
+  var recs = {}, ready = {}, headLoops = {}, headBytesP = {}, wholeBytes = {};
+  var REC_MAX = 105, XF = 4, RATES = {"library.mp3":24000};
+  // ~10 s at 128 kbps (the wind fades in over its first 6 s, so more of it).
+  function headSize(name){ return name === "wind.mp3" ? 270000 : 170000; }
   var REC_USE = {rain:["rain-light.mp3", "rain-heavy.mp3"], wind:["wind.mp3", "birds.mp3"], fire:["fire.mp3"], library:["library.mp3"]};
+  var LOCAL = location.protocol === "file:" && !!(window.AndroidTimer && window.AndroidTimer.readSound);
+  var ALL_RECS = ["rain-light.mp3", "rain-heavy.mp3", "wind.mp3", "birds.mp3", "fire.mp3", "library.mp3"];
   function fetchRec(name){
     // The app loads the page from file:///android_asset, where fetch() can't
     // read files; it hands them over through the bridge instead.
-    if(location.protocol === "file:" && window.AndroidTimer && window.AndroidTimer.readSound){
+    if(LOCAL){
       return new Promise(function(res, rej){
         setTimeout(function(){
           try{
@@ -6966,56 +7030,121 @@ var Ambient = (function(){
         }, 0);
       });
     }
+    if(wholeBytes[name]) return Promise.resolve(wholeBytes[name]);
     return fetch("sounds/" + name).then(function(r){ if(!r.ok) throw new Error("HTTP " + r.status); return r.arrayBuffer(); });
+  }
+  function decode(ab, rate){
+    var oc = new OfflineAudioContext(2, 1, rate);
+    return new Promise(function(res, rej){ oc.decodeAudioData(ab.slice(0), res, rej); });   // callback form: older WebViews
+  }
+  // A seamless loop from a decoded recording (see above). minSecs/maxSecs:
+  // how long it may be; xf: the crossfade at the join, in seconds.
+  function makeLoop(b, minSecs, maxSecs, xf){
+    var sr = b.sampleRate, nch = b.numberOfChannels, FR = Math.floor(sr*.05), nf = Math.floor(b.length/FR), chs = [], c, i, f;
+    for(c = 0; c < nch; c++) chs.push(b.getChannelData(c));
+    // Loudness every 50 ms.
+    var env = new Float32Array(nf);
+    for(f = 0; f < nf; f++){ var s = 0; for(c = 0; c < nch; c++){ var d = chs[c]; for(i = f*FR; i < (f + 1)*FR; i++) s += d[i]*d[i]; } env[f] = Math.sqrt(s/(FR*nch)) + 1e-7; }
+    var med = Array.prototype.slice.call(env).sort(function(x, y){ return x - y; })[Math.floor(nf/2)] || 1e-7;
+    // Skip a fade in or out at the ends.
+    var a0 = 0, a1 = nf - 1;
+    while(a0 < nf - 1 && env[a0] < med*.5) a0++;
+    while(a1 > 0 && env[a1] < med*.5) a1--;
+    a0 = Math.min(a1, a0 + 6);
+    var X = Math.max(4, Math.round(xf/.05)), maxF = Math.round(maxSecs/.05), minF = Math.round(minSecs/.05), best = null, bestCost = 1e9, lg = Math.log;
+    for(var s0 = a0; s0 <= a0 + 160 && s0 + minF + X <= a1; s0 += 4){
+      for(var e0 = s0 + minF + X; e0 <= Math.min(a1, s0 + maxF + X); e0 += 2){
+        var cost = 0;
+        for(var w = 0; w < X; w++){ var ra = env[s0 + w], rb = env[e0 - X + w]; cost += Math.abs(lg(ra) - lg(rb)) + .6*(ra + rb)/med; }
+        cost = cost/X - (e0 - s0)*.0004;   // a longer loop repeats less: a slight preference
+        if(cost < bestCost){ bestCost = cost; best = [s0, e0]; }
+      }
+    }
+    var S, E, F;
+    if(best){ S = best[0]*FR; E = best[1]*FR; F = X*FR; }
+    else { S = 0; E = b.length; F = Math.min(Math.floor(b.length/4), Math.floor(sr*.5)); }
+    var n = E - S - F, data = [], sum = 0;
+    for(c = 0; c < nch; c++){
+      var src = chs[c], d2 = src.slice(S, S + n);
+      for(i = 0; i < F; i++){ var t = i/F; d2[i] = src[S + i]*Math.sqrt(t) + src[E - F + i]*Math.sqrt(1 - t); }   // equal-power join
+      for(i = 0; i < n; i++) sum += d2[i]*d2[i];
+      data.push(d2);
+    }
+    // One loudness for every recording (RMS .12). The odd loud moment above
+    // .8 is rounded off gently rather than clipped.
+    var rms = Math.sqrt(sum/(nch*n)) || 1, k = Math.min(40, .12/rms);
+    var out = new AudioBuffer({numberOfChannels:nch, length:n, sampleRate:sr});
+    data.forEach(function(d3, c3){
+      for(var j = 0; j < n; j++){
+        var v = d3[j]*k, a = v < 0 ? -v : v;
+        if(a > .8){ a = .8 + .19*Math.tanh((a - .8)/.19); v = v < 0 ? -a : a; }
+        d3[j] = v;
+      }
+      out.copyToChannel(d3, c3);
+    });
+    return out;
   }
   function rec(name){
     if(recs[name]) return recs[name];
-    var p = recs[name] = fetchRec(name).then(function(ab){
-      var oc = new OfflineAudioContext(2, 1, REC_RATE);
-      return new Promise(function(res, rej){ oc.decodeAudioData(ab, res, rej); });   // callback form: older WebViews
-    }).then(function(b){
-      var f = Math.floor(2*b.sampleRate), n = Math.min(b.length, Math.floor(REC_MAX*b.sampleRate) + f);
-      if(n <= 4*f) return b;
-      var ch = [], sum = 0, c, i;
-      for(c = 0; c < b.numberOfChannels; c++){
-        var d = b.getChannelData(c).slice(0, n);
-        for(i = 0; i < f; i++){ var t = i/f; d[i] = d[i]*Math.sqrt(t) + d[n - f + i]*Math.sqrt(1 - t); }   // equal-power seam
-        d = d.subarray(0, n - f);
-        for(i = 0; i < d.length; i++) sum += d[i]*d[i];
-        ch.push(d);
-      }
-      // One loudness for every recording (RMS .12). The odd loud moment above
-      // .8 is rounded off gently rather than clipped.
-      var rms = Math.sqrt(sum/(ch.length*(n - f))) || 1, k = Math.min(40, .12/rms);
-      var out = new AudioBuffer({numberOfChannels:ch.length, length:n - f, sampleRate:b.sampleRate});
-      ch.forEach(function(d2, c2){
-        for(var j = 0; j < d2.length; j++){
-          var v = d2[j]*k, a = v < 0 ? -v : v;
-          if(a > .8){ a = .8 + .19*Math.tanh((a - .8)/.19); v = v < 0 ? -a : a; }
-          d2[j] = v;
-        }
-        out.copyToChannel(d2, c2);
-      });
-      return out;
+    var p = recs[name] = fetchRec(name).then(function(ab){ return decode(ab, RATES[name] || 32000); }).then(function(b){
+      var loop = makeLoop(b, 30, REC_MAX, XF);
+      if(recs[name] === p) ready[name] = loop;
+      return loop;
     });
     p.catch(function(){ if(recs[name] === p) delete recs[name]; });   // try again next time
     return p;
   }
-  // A layer that plays a recording, fading in once it's ready (or the
-  // synthesised `fallback` layers, if it can't be loaded).
+  // The first seconds of a recording (web only), as its own small download.
+  // A server that ignores the byte range sends the whole file: kept for rec().
+  function headBytes(name){
+    if(LOCAL || !window.fetch) return Promise.reject(new Error("not needed"));
+    if(headBytesP[name]) return headBytesP[name];
+    var p = headBytesP[name] = fetch("sounds/" + name, {headers:{Range:"bytes=0-" + (headSize(name) - 1)}}).then(function(r){
+      if(!r.ok) throw new Error("HTTP " + r.status);
+      return r.arrayBuffer().then(function(ab){ if(r.status === 200) wholeBytes[name] = ab; return ab; });
+    });
+    p.catch(function(){ if(headBytesP[name] === p) delete headBytesP[name]; });
+    return p;
+  }
+  function headLoop(name){
+    if(headLoops[name]) return headLoops[name];
+    var p = headLoops[name] = headBytes(name).then(function(ab){ return decode(ab, RATES[name] || 32000); }).then(function(b){ return makeLoop(b, 3, 12, 1.2); });
+    p.catch(function(){ if(headLoops[name] === p) delete headLoops[name]; });
+    return p;
+  }
+  // A layer that plays a recording: at once if it's in; otherwise its first
+  // seconds while the rest arrives, then a slow crossfade onto the full loop.
+  // (The synthesised `fallback` layers play if it can't be had at all.)
   function recLoop(c, bus, name, gain, fallback){
     var g = c.createGain(); g.gain.value = gain; g.connect(bus);
-    var fade = c.createGain(); fade.gain.value = 0; fade.connect(g);
-    var s = null, dead = false, fb = null;
-    var up = function(){ fade.gain.setTargetAtTime(1, c.currentTime, .15); };
-    rec(name).then(function(b){
-      if(dead) return;
-      s = c.createBufferSource(); s.buffer = b; s.loop = true; s.connect(fade);
-      s.start(0, Math.random()*b.duration); up();
-    }, function(){ if(!dead && fallback){ fb = fallback(c, fade); up(); } });
+    var dead = false, main = null, early = null, fb = null, t0 = 0;
+    function voice(buf, offset, tc){
+      var f = c.createGain(); f.gain.value = 0; f.connect(g);
+      var s = c.createBufferSource(); s.buffer = buf; s.loop = true; s.connect(f);
+      s.start(0, offset % buf.duration);
+      f.gain.setTargetAtTime(1, c.currentTime, tc);
+      return {s:s, f:f};
+    }
+    function stopVoice(v, when){ try{ v.s.stop(when); }catch(e){} }
+    if(ready[name]) main = voice(ready[name], Math.random()*ready[name].duration, .15);
+    else{
+      headLoop(name).then(function(hb){
+        if(dead || main) return;
+        early = voice(hb, 0, .12); t0 = c.currentTime;
+      }, function(){});
+      rec(name).then(function(b){
+        if(dead) return;
+        main = voice(b, early ? c.currentTime - t0 : Math.random()*b.duration, early ? .6 : .15);
+        if(early){ var e = early, now = c.currentTime; hold(e.f.gain, now); e.f.gain.setTargetAtTime(0, now, .6); stopVoice(e, now + 4); early = null; }
+      }, function(){
+        if(dead) return;
+        if(fallback && !early) fb = fallback(c, g);
+      });
+    }
     return {gain:g, stop:function(when){
       dead = true;
-      if(s) try{ s.stop(when); }catch(e){}
+      if(main) stopVoice(main, when);
+      if(early) stopVoice(early, when);
       if(fb) fb.forEach(function(l){ l.stop(when); });
     }};
   }
@@ -7094,9 +7223,11 @@ var Ambient = (function(){
           setTimeout(function(){ try{ old.bus.disconnect(); }catch(e){} }, 700);
         }
         cur = null; curId = id;
-        // Free the recordings the new sound doesn't use.
+        // Free the recordings the new sound doesn't use (their first seconds,
+        // as downloaded, stay: they're small).
         var keep = REC_USE[id] || [];
-        for(var nm in recs) if(keep.indexOf(nm) < 0) delete recs[nm];
+        for(var nm in recs) if(keep.indexOf(nm) < 0){ delete recs[nm]; delete ready[nm]; }
+        for(nm in headLoops) if(keep.indexOf(nm) < 0) delete headLoops[nm];
         if(id !== "off" && BUILD[id]){
           var bus = ctx.createGain(); bus.gain.value = 0; bus.connect(master);
           cur = {bus:bus, layers:BUILD[id](ctx, bus)};
@@ -7109,12 +7240,25 @@ var Ambient = (function(){
       master.gain.setTargetAtTime(target, now, on ? (switched ? .1 : .8) : .3);
     },
     playing:function(){ return curId !== "off" && !!cur; },
-    // Build a sound's loops ahead of time (idle, after startup), so the first
-    // time it plays it starts at once.
+    // Get a sound ready ahead of time (idle, after startup), so the first
+    // time it plays it starts at once: on the web its first seconds, then all
+    // of it; then the first seconds of every other recording, so any you
+    // pick starts at once too.
     warm:function(id){
-      if(REC_USE[id]){ REC_USE[id].forEach(function(nm){ rec(nm).catch(function(){}); }); return; }
-      if(!BUILD[id] || !window.OfflineAudioContext) return;
-      try{ var oc = new OfflineAudioContext(1, 1, RATE); BUILD[id](oc, oc.createGain()); }catch(e){}
+      if(REC_USE[id]){
+        var names = REC_USE[id], chain = Promise.resolve();
+        if(!LOCAL) names.forEach(function(nm){ chain = chain.then(function(){ return headBytes(nm).catch(function(){}); }); });
+        chain.then(function(){ names.forEach(function(nm){ rec(nm).catch(function(){}); }); Ambient.warmHeads(); });
+        return;
+      }
+      if(BUILD[id] && window.OfflineAudioContext){ try{ var oc = new OfflineAudioContext(1, 1, RATE); BUILD[id](oc, oc.createGain()); }catch(e){} }
+      if(id !== "off") Ambient.warmHeads();
+    },
+    // The first seconds of every recording (web only; small), one at a time.
+    warmHeads:function(){
+      if(LOCAL) return;
+      var chain = Promise.resolve();
+      ALL_RECS.forEach(function(nm){ chain = chain.then(function(){ return headBytes(nm).catch(function(){}); }); });
     },
     // Dev tools (local server only): the loaded recordings, and an offline
     // render of a sound for checking levels.
@@ -7139,7 +7283,7 @@ function previewAmbient(){
 function ambientChoice(){
   var a = state.settings.ambient || "off";
   if(a !== "scene") return a;
-  return {valley:"wind", countryside:"birds", rain:"rain", winter:"fire", dunes:"wind"}[sceneId] || "off";
+  return {valley:"wind", countryside:"wind", rain:"rain", winter:"fire", dunes:"wind"}[sceneId] || "off";
 }
 // Called from renderClock (every tick) and on any relevant change; it only
 // touches the audio when something actually changed.
@@ -7161,6 +7305,7 @@ function syncAmbient(){
 }
 function syncAmbientInputs(){
   var a = state.settings.ambient || "off";
+  if(Ambient) Ambient.warmHeads();
   document.getElementById("in-ambient").value = a;
   document.getElementById("in-ambient-vol").value = +state.settings.ambientVol || 50;
   document.getElementById("in-ambient-focus").checked = state.settings.ambientFocus !== false;
@@ -7168,7 +7313,7 @@ function syncAmbientInputs(){
   document.getElementById("f-amb-focus").classList.toggle("off", a === "off");
 }
 if(DEV_PREVIEW) window.__ambient = Ambient;   // local dev server only: level checks
-setTimeout(function(){ Ambient.warm(ambientChoice()); }, 2500);
+setTimeout(function(){ Ambient.warm(ambientChoice()); }, 1200);
 // Browsers only allow sound after you interact; pick up then if it should be playing.
 document.addEventListener("pointerdown", function(){ ambientKey = ""; syncAmbient(); }, {passive:true});
 
