@@ -3381,7 +3381,7 @@ function buildWinter(ctx){
       lastP = p;
       front.classList.toggle("still", !ctx.motion);   // Movement off pauses this layer too
       var st = winterStage(p);
-      artWant(cache, [st.i, st.j]);
+      artWant(cache, st.t > .5 ? [st.j, st.i] : [st.i, st.j]);   // the one that shows most, first
       showLand(p);
       var c = keyed(WINTER_SKY, p, ["top", "mid", "hor", "cloud"]); cur = c;
       set(sky[0], {"stop-color":css(c.top)}); set(sky[1], {"stop-color":css(c.mid)}); set(sky[2], {"stop-color":css(c.hor)});
@@ -4466,7 +4466,7 @@ function buildCountry(ctx){
       lastP = p;
       front.classList.toggle("still", !ctx.motion);   // Movement off pauses this layer too
       var st = countryStage(p);
-      artWant(cache, [st.i, st.j]);
+      artWant(cache, st.t > .5 ? [st.j, st.i] : [st.i, st.j]);   // the one that shows most, first
       land.show(cache, p);
       var c = keyed(COUNTRY_SKY, p, ["top", "mid", "hor", "cloud", "cshade", "sun", "rays"]); cur = c;
       set(sky[0], {"stop-color":css(c.top)}); set(sky[1], {"stop-color":css(c.mid)}); set(sky[2], {"stop-color":css(c.hor)});
@@ -4801,7 +4801,7 @@ function buildDunes(ctx){
     update:function(p){
       lastP = p; pNow = p;
       var st = dunesStage(p);
-      artWant(cache, [st.i, st.j]);
+      artWant(cache, st.t > .5 ? [st.j, st.i] : [st.i, st.j]);   // the one that shows most, first
       land.show(cache, p);
       var c = keyed(DUNES_SKY, p, ["top", "mid", "hor", "cloud", "cshade", "sun"]); cur = c;
       set(sky[0], {"stop-color":css(c.top)}); set(sky[1], {"stop-color":css(c.mid)}); set(sky[2], {"stop-color":css(c.hor)});
