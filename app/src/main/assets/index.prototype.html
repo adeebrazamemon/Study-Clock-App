@@ -976,19 +976,9 @@
   body.scene.fs.sc-min .controls button.primary{background:rgba(255,255,255,.22);font-weight:600}
 
   /* Scene picker (Settings > Scenes). */
-  /* One row of four, so the Scenes tab is no taller than the others; a narrow
-     phone gets two rows of bigger thumbnails (it has the height to spare). */
-  /* One row that scrolls sideways (four at a time), however many scenes
-     there are: the Scenes tab stays the same height. */
-  .scenegrid{display:grid;grid-auto-flow:column;grid-auto-columns:calc((100% - 30px)/4);gap:10px;margin:-6px -6px 6px;padding:6px 6px 8px;
-    overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity;scrollbar-width:thin}
-  .scenegrid .scenecard{scroll-snap-align:start}
-  .scenegrid{scrollbar-color:color-mix(in srgb,var(--ink) 22%,transparent) transparent}
-  .scenegrid::-webkit-scrollbar{height:5px}
-  .scenegrid::-webkit-scrollbar-track{background:transparent}
-  .scenegrid::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--ink) 22%,transparent);border-radius:3px}
-  .scenegrid::-webkit-scrollbar-button{display:none;width:0;height:0}
-  @media (max-width:430px){ .scenegrid{grid-auto-columns:calc((100% - 20px)/2.6)} }
+  /* Three to a row, top to bottom, so every scene is in view at once.
+     (The padding leaves room for the chosen one's outline.) */
+  .scenegrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 10px;margin:-6px -6px 6px;padding:6px 6px 8px}
   .scenecard{display:flex;flex-direction:column;gap:6px;padding:0;background:none;border:none;font:inherit;color:var(--ink);cursor:pointer;text-align:left}
   .scthumb{display:block;position:relative;aspect-ratio:16/10;border-radius:10px;overflow:hidden;border:1px solid var(--line);
     background:linear-gradient(160deg,var(--bg),var(--surface))}
@@ -6105,10 +6095,6 @@ function renderSceneGallery(){
     if(on) blurb = b._blurb;
   });
   document.getElementById("scene-blurb").textContent = blurb;
-  // Keep the chosen scene in view in the scrolling row.
-  var selCard = grid.querySelector(".scenecard[aria-pressed='true']");
-  if(selCard && grid.clientWidth && (selCard.offsetLeft < grid.scrollLeft || selCard.offsetLeft + selCard.offsetWidth > grid.scrollLeft + grid.clientWidth))
-    grid.scrollLeft = selCard.offsetLeft - 6;
   var has = cur !== "none";
   // Rows that don't apply stay in place, invisible ("off"), so the window doesn't resize.
   var stat = state.settings.sceneStatic === true || state.settings.sceneDrive === "still";
