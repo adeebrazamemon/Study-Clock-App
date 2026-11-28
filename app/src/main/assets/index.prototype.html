@@ -3289,20 +3289,19 @@ var WINTER_SKY = [
  {p:.86, top:"#0a1238", mid:"#172a60", hor:"#2e4688", cloud:"#2a3666"},
  {p:1,   top:"#050d22", mid:"#0b2440", hor:"#17405a", cloud:"#10263a"}
 ];
-function winterStage(p){
-  for(var i = 1; i < WINTER_STOPS.length; i++){
-    var a = WINTER_STOPS[i - 1], b = WINTER_STOPS[i];
-    if(p <= b[0]) return {i:a[1], j:b[1], t:smooth(0, 1, (p - a[0])/((b[0] - a[0]) || 1))};
-  }
-  return {i:4, j:4, t:0};
-}
+function winterStage(p){ return stageFrom(WINTER_STOPS, p); }
 
-/* Finished renders are kept on the device (IndexedDB), so after the first
-   time the scene opens at once. Bump the version whenever the painting
-   changes; older renders are cleared. Everything here fails quietly: if
-   storage isn't available the scene simply renders as before. */
-var WINTER_ART_VERSION = "w5";
-var WinterStore = (function(){
+/* ---------- painted scenes: painting and keeping ----------
+   Winter and Countryside are painted once per stage of their day and per
+   resolution, and every mount (the thumbnail, a crossfade) shares the
+   result. Painting runs in small slices between frames, the stages on
+   screen first, so nothing stalls; a thumbnail paints only what it shows.
+   Finished stages are kept on the device (IndexedDB), so after the first
+   time a scene opens at once. Bump a scene's art version whenever its
+   painting changes: older renders are cleared. All of this fails quietly:
+   without storage a scene simply paints as before.
+   spec: {id, ver, n (stages), prep(c, done) (optional, once), paint(c, i, canvas, done(meta))} */
+var ArtStore = (function(){
   var dbp = null;
   function db(){
     if(dbp) return dbp;
@@ -3334,79 +3333,130 @@ var WinterStore = (function(){
   }
   return {get:get, put:put, prune:prune};
 })();
-
-/* The painted land is rendered once per resolution and shared by every
-   mount (the thumbnail, a crossfade). Rendering runs in small slices
-   between frames, the stage on screen first, so nothing ever stalls. */
-var winterCache = {}, winterPruned = false;
-function winterNotify(c, i){ c.listeners = c.listeners.filter(function(fn){ return fn(i) !== false; }); }
-function winterCacheFor(k){
-  var key = k.toFixed(2), c = winterCache[key];
+var artCaches = {}, artPruned = {};
+function artNotify(c, i){ c.listeners = c.listeners.filter(function(fn){ return fn(i) !== false; }); }
+function artCacheFor(spec, k){
+  var key = spec.id + ":" + k.toFixed(2), c = artCaches[key];
   if(c) return c;
-  var base = "winter:" + WINTER_ART_VERSION + ":" + key;
-  c = winterCache[key] = {k:k, base:base, frames:[], queue:[], busy:false, listeners:[], grid:null, started:false, out:null, peaks:null, loading:true};
-  if(!winterPruned){ winterPruned = true; WinterStore.prune("winter:", "winter:" + WINTER_ART_VERSION + ":"); }
-  // Saved renders first: if every stage is there, nothing needs rendering.
-  WinterStore.get(base + ":meta").then(function(meta){
+  var base = spec.id + ":" + spec.ver + ":" + k.toFixed(2);
+  c = artCaches[key] = {spec:spec, k:k, base:base, frames:[], queue:[], busy:false, listeners:[], ready:false, started:false, meta:null, want:null, thumb:k < .3};
+  if(!artPruned[spec.id]){ artPruned[spec.id] = true; ArtStore.prune(spec.id + ":", spec.id + ":" + spec.ver + ":"); }
+  // Saved renders first: if every stage is there, nothing needs painting.
+  ArtStore.get(base + ":meta").then(function(meta){
     if(!meta || !window.createImageBitmap) return null;
-    c.out = meta.out; c.peaks = meta.peaks;
-    return Promise.all(WINTER_LIGHTS.map(function(_, i){
-      return WinterStore.get(base + ":" + i).then(function(blob){
+    c.meta = meta;
+    var all = []; for(var i = 0; i < spec.n; i++) all.push(i);
+    return Promise.all(all.map(function(i){
+      return ArtStore.get(base + ":" + i).then(function(blob){
         if(!blob) return null;
-        return createImageBitmap(blob).then(function(bm){ if(!c.frames[i]){ c.frames[i] = bm; winterNotify(c, i); } });
+        return createImageBitmap(blob).then(function(bm){ if(!c.frames[i]){ c.frames[i] = bm; artNotify(c, i); } });
       }).catch(function(){});
     }));
   }).catch(function(){}).then(function(){
-    c.loading = false;
-    for(var i = 0; i < WINTER_LIGHTS.length; i++) if(!c.frames[i]){ winterStartRender(c); break; }
+    for(var i = 0; i < spec.n; i++) if(!c.frames[i]){ artStart(c); break; }
   });
   return c;
 }
-function winterStartRender(c){
+function artStart(c){
   if(c.started) return;
   c.started = true;
-  for(var i = 0; i < WINTER_LIGHTS.length; i++) if(!c.frames[i] && c.queue.indexOf(i) < 0) c.queue.push(i);
-  if(c.want) winterWant(c, c.want);
-  WinterArt.terrainGrid(c.k, function(g){ WinterArt.shadows(g, function(){
-    c.grid = g;
-    if(!c.peaks) c.peaks = WinterArt.peaks(g);
-    winterPump(c);
-  }); });
+  if(!c.thumb) for(var i = 0; i < c.spec.n; i++) if(!c.frames[i] && c.queue.indexOf(i) < 0) c.queue.push(i);
+  if(c.want) artWant(c, c.want);
+  var go = function(){ c.ready = true; artPump(c); };
+  if(c.spec.prep) c.spec.prep(c, go); else go();
 }
 // The stages on screen go to the front of the queue.
-function winterWant(c, want){
+function artWant(c, want){
   c.want = want;
   if(!c.started) return;
   want.slice().reverse().forEach(function(i){ var q = c.queue.indexOf(i); if(q >= 0) c.queue.splice(q, 1); if(!c.frames[i]) c.queue.unshift(i); });
-  if(c.grid) winterPump(c);
+  if(c.ready) artPump(c);
 }
-function winterPump(c){
+function artPump(c){
   while(c.queue.length && c.frames[c.queue[0]]) c.queue.shift();
-  if(c.busy || !c.queue.length || !c.grid) return;
-  var i = c.queue.shift(), g = c.grid;
+  if(c.busy || !c.queue.length || !c.ready) return;
+  var i = c.queue.shift();
   c.busy = true;
   var cv = document.createElement("canvas"); cv.width = Math.round(1600*c.k); cv.height = Math.round(900*c.k);
-  var cx = cv.getContext("2d"), img = cx.createImageData(cv.width, cv.height), col = 0, light = WINTER_LIGHTS[i];
-  (function chunk(){
-    var t0 = performance.now();
-    while(col < g.cols && performance.now() - t0 < 10){ WinterArt.paintTerrain(g, img, light, col, col + 24); col += 24; }
-    if(col < g.cols){ setTimeout(chunk, 0); return; }
-    setTimeout(function(){
-      WinterArt.smoothColumns(img);
-      cx.putImageData(img, 0, 0);
-      setTimeout(function(){
-        cx.setTransform(c.k, 0, 0, c.k, 0, 0);
-        var out = WinterArt.paintScene(cx, light);
-        if(!c.out){ c.out = out; WinterStore.put(c.base + ":meta", {out:out, peaks:c.peaks}); }
-        c.frames[i] = cv; c.busy = false;
-        winterNotify(c, i);
-        // Keep it for next time.
-        try{ cv.toBlob(function(b){ if(b) WinterStore.put(c.base + ":" + i, b); }, "image/webp", .9); }catch(e){}
-        winterPump(c);
-      }, 0);
-    }, 0);
-  })();
+  c.spec.paint(c, i, cv, function(meta){
+    if(!c.meta && meta){ c.meta = meta; ArtStore.put(c.base + ":meta", meta); }
+    c.frames[i] = cv; c.busy = false;
+    artNotify(c, i);
+    // Keep it for next time.
+    try{ cv.toBlob(function(b){ if(b) ArtStore.put(c.base + ":" + i, b); }, "image/webp", .9); }catch(e){}
+    artPump(c);
+  });
 }
+/* Two canvases showing a painted scene's stages: the lower stage, and the
+   next fading in over it. Sized by CSS exactly like the drawing ("cover" =
+   the SVG's "slice"), so they line up at any size without measuring. */
+function artLand(ctx, stageAt){
+  function layer(){
+    var cv = document.createElement("canvas");
+    cv.setAttribute("aria-hidden", "true");
+    cv.style.cssText = "position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none;opacity:0";
+    ctx.host.appendChild(cv);
+    return cv;
+  }
+  var A = layer(), B = layer(), shownA = -1, shownB = -1, firstIn = false;
+  function blit(cache, cv, i){
+    var f = cache.frames[i];
+    if(cv.width !== f.width || cv.height !== f.height){ cv.width = f.width; cv.height = f.height; }
+    var g = cv.getContext("2d"); g.clearRect(0, 0, cv.width, cv.height); g.drawImage(f, 0, 0);
+  }
+  return {
+    show:function(cache, p){
+      var st = stageAt(p), n = cache.spec.n, fi = cache.frames[st.i], fj = cache.frames[st.j];
+      if(!fi && !fj){
+        // Not painted yet: the nearest stage that is, if any.
+        for(var d = 1; d < n && !fi; d++) fi = cache.frames[st.i - d] ? (st.i -= d, cache.frames[st.i]) : cache.frames[st.i + d] ? (st.i += d, cache.frames[st.i]) : null;
+        if(!fi) return;
+        st.j = st.i; st.t = 0;
+      }else if(!fi){ st.i = st.j; st.t = 0; }
+      else if(!fj){ st.j = st.i; st.t = 0; }
+      if(shownA !== st.i){ blit(cache, A, st.i); shownA = st.i; }
+      if(st.t > .001 && st.j !== st.i){ if(shownB !== st.j){ blit(cache, B, st.j); shownB = st.j; } B.style.opacity = st.t.toFixed(3); }
+      else B.style.opacity = "0";
+      if(!firstIn){
+        firstIn = true;
+        if(!ctx.thumb && A.animate) A.animate([{opacity:0}, {opacity:1}], {duration:700, easing:"ease-out"});
+        A.style.opacity = "1";
+      }
+    },
+    destroy:function(){ A.remove(); B.remove(); }
+  };
+}
+// Which stage shows at a given progress, from a list of [p, stage] stops
+// (between stops it crossfades).
+function stageFrom(stops, p){
+  for(var i = 1; i < stops.length; i++){
+    var a = stops[i - 1], b = stops[i];
+    if(p <= b[0]) return {i:a[1], j:b[1], t:smooth(0, 1, (p - a[0])/((b[0] - a[0]) || 1))};
+  }
+  var last = stops[stops.length - 1][1];
+  return {i:last, j:last, t:0};
+}
+
+var WINTER_ART_VERSION = "w5";
+var WINTER_SPEC = {id:"winter", ver:WINTER_ART_VERSION, n:WINTER_LIGHTS.length,
+  // The terrain and its shadows, once for every stage.
+  prep:function(c, done){ WinterArt.terrainGrid(c.k, function(g){ WinterArt.shadows(g, function(){ c.grid = g; c.peaks = WinterArt.peaks(g); done(); }); }); },
+  paint:function(c, i, cv, done){
+    var g = c.grid, cx = cv.getContext("2d"), img = cx.createImageData(cv.width, cv.height), col = 0, light = WINTER_LIGHTS[i];
+    (function chunk(){
+      var t0 = performance.now();
+      while(col < g.cols && performance.now() - t0 < 10){ WinterArt.paintTerrain(g, img, light, col, col + 24); col += 24; }
+      if(col < g.cols){ setTimeout(chunk, 0); return; }
+      setTimeout(function(){
+        WinterArt.smoothColumns(img);
+        cx.putImageData(img, 0, 0);
+        setTimeout(function(){
+          cx.setTransform(c.k, 0, 0, c.k, 0, 0);
+          done({out:WinterArt.paintScene(cx, light), peaks:c.peaks});
+        }, 0);
+      }, 0);
+    })();
+  }};
 
 function buildWinter(ctx){
   var svg = ctx.svg, R = rng(1301);
@@ -3457,17 +3507,8 @@ function buildWinter(ctx){
   }));
   var plumes = null;
 
-  // The painted land: two canvases, the lower stage and the next one fading in over it.
-  function canvasLayer(){
-    var cv = document.createElement("canvas");
-    cv.setAttribute("aria-hidden", "true");
-    // Sized by CSS exactly like the drawing ("cover" = the SVG's "slice"), so
-    // it lines up at any size without measuring.
-    cv.style.cssText = "position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none;opacity:0";
-    ctx.host.appendChild(cv);
-    return cv;
-  }
-  var landA = canvasLayer(), landB = canvasLayer(), shownA = -1, shownB = -1, firstIn = false;
+  // The painted land: the stage of the day, the next one fading in over it.
+  var land = artLand(ctx, winterStage);
   // Above the land: snow blowing off the peaks, sparkles on the snow, lit
   // windows and lanterns, chimney smoke, a drift of mist.
   var front = el("svg", {viewBox:"0 0 1600 900", preserveAspectRatio:"xMidYMid slice", "class":"scn", "aria-hidden":"true", focusable:"false"});
@@ -3565,38 +3606,17 @@ function buildWinter(ctx){
   // Render resolution: sharp on this screen, capped to keep memory sensible.
   var dpr = window.devicePixelRatio || 1;
   var k = ctx.thumb ? .2 : Math.round(clamp((ctx.view.s || 1)*dpr*.85, .5, 1.2)*20)/20;
-  var cache = winterCacheFor(k), lastP = 0, cur = null;
-  function blit(cv, i){
-    var f = cache.frames[i];
-    if(cv.width !== f.width || cv.height !== f.height){ cv.width = f.width; cv.height = f.height; }
-    var g = cv.getContext("2d"); g.clearRect(0, 0, cv.width, cv.height); g.drawImage(f, 0, 0);
-  }
-  function showLand(p){
-    var st = winterStage(p), fi = cache.frames[st.i], fj = cache.frames[st.j];
-    if(!fi && !fj){
-      // Not rendered yet: the nearest stage that is, if any.
-      for(var d = 1; d < 5 && !fi; d++) fi = cache.frames[st.i - d] ? (st.i -= d, cache.frames[st.i]) : cache.frames[st.i + d] ? (st.i += d, cache.frames[st.i]) : null;
-      if(!fi) return;
-      st.j = st.i; st.t = 0;
-    }else if(!fi){ st.i = st.j; st.t = 0; }
-    else if(!fj){ st.j = st.i; st.t = 0; }
-    if(shownA !== st.i){ blit(landA, st.i); shownA = st.i; }
-    if(st.t > .001 && st.j !== st.i){ if(shownB !== st.j){ blit(landB, st.j); shownB = st.j; } landB.style.opacity = st.t.toFixed(3); }
-    else landB.style.opacity = "0";
-    if(!firstIn){
-      firstIn = true;
-      if(!ctx.thumb && landA.animate) landA.animate([{opacity:0}, {opacity:1}], {duration:700, easing:"ease-out"});
-      landA.style.opacity = "1";
-    }
-  }
+  var cache = artCacheFor(WINTER_SPEC, k), lastP = 0, cur = null;
+  function showLand(p){ land.show(cache, p); }
+  function meta(key){ return key === "peaks" && cache.peaks ? cache.peaks : cache.meta ? cache.meta[key] : null; }
   function onFrame(){
     if(!ctx.alive) return false;
-    if(!overlayBuilt && cache.out && !ctx.thumb){ buildOverlay(cache.out); applyLights(lastP); }
-    if(!driftBuilt && cache.peaks && !ctx.thumb) buildDrift(cache.peaks);
+    if(!overlayBuilt && meta("out") && !ctx.thumb){ buildOverlay(meta("out")); applyLights(lastP); }
+    if(!driftBuilt && meta("peaks") && !ctx.thumb) buildDrift(meta("peaks"));
     showLand(lastP);
   }
   cache.listeners.push(onFrame);
-  if(!ctx.thumb){ if(cache.out) buildOverlay(cache.out); if(cache.peaks) buildDrift(cache.peaks); }
+  if(!ctx.thumb){ if(meta("out")) buildOverlay(meta("out")); if(meta("peaks")) buildDrift(meta("peaks")); }
 
   return {
     resize:function(){ falls.forEach(function(f){ f.reset(); }); clouds.fit(); if(plumes) plumes.fit(); },
@@ -3604,7 +3624,7 @@ function buildWinter(ctx){
       lastP = p;
       front.classList.toggle("still", !ctx.motion);   // Movement off pauses this layer too
       var st = winterStage(p);
-      winterWant(cache, [st.i, st.j]);
+      artWant(cache, [st.i, st.j]);
       showLand(p);
       var c = keyed(WINTER_SKY, p, ["top", "mid", "hor", "cloud"]); cur = c;
       set(sky[0], {"stop-color":css(c.top)}); set(sky[1], {"stop-color":css(c.mid)}); set(sky[2], {"stop-color":css(c.hor)});
@@ -3638,7 +3658,7 @@ function buildWinter(ctx){
       var fog = mix(la.fog, lb.fog, st.t).map(function(v){ return v*255; });
       return [c.top, c.mid, c.hor, snowC, fog];
     },
-    destroy:function(){ falls.forEach(function(f){ f.destroy(); }); clouds.destroy(); if(plumes) plumes.destroy(); landA.remove(); landB.remove(); front.remove(); }
+    destroy:function(){ falls.forEach(function(f){ f.destroy(); }); clouds.destroy(); if(plumes) plumes.destroy(); land.destroy(); front.remove(); }
   };
 }
 
