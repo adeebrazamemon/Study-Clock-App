@@ -320,6 +320,25 @@ public class MainActivity extends AppCompatActivity {
             });
         }
 
+        /** The session plan (see TimerService.setPlan): block lengths in ms,
+         *  sessions before a long break, focus sessions done so far, auto-start. */
+        @JavascriptInterface
+        public void setPlan(final String focusMs, final String shortMs, final String longMs,
+                            final String cycles, final String doneCount, final boolean auto) {
+            final long f, sb, lb;
+            final int cy, dc;
+            try {
+                f = Long.parseLong(focusMs);
+                sb = Long.parseLong(shortMs);
+                lb = Long.parseLong(longMs);
+                cy = Integer.parseInt(cycles);
+                dc = Integer.parseInt(doneCount);
+            } catch (Exception e) { return; }
+            runOnUiThread(new Runnable() {
+                @Override public void run() { TimerService.setPlan(f, sb, lb, cy, dc, auto); }
+            });
+        }
+
         /** Length of the paused/queued block (see TimerService.setTotal). */
         @JavascriptInterface
         public void setTotal(final String totalMs) {

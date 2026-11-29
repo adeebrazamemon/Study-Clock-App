@@ -1272,7 +1272,7 @@
     <!-- A quick, no-guessing way to confirm a sideloaded APK actually
          updated -- bump this alongside build.gradle's versionName. -->
     <div class="appinfo">
-      <p class="hint" id="appversion">App version 4.7.7</p>
+      <p class="hint" id="appversion">App version 4.7.8</p>
       <a class="linklike" id="dl-apk"
          href="https://github.com/adeebrazamemon/Study-Clock-App/releases/latest/download/app-debug.apk">Download the Android app (APK)</a>
     </div>
@@ -6095,6 +6095,7 @@ function saveLiveTimer(){
       pausedRemainingMs: running ? 0 : Math.round(Math.max(0, remaining)*1000),
       seq: liveSeq,        // last service record this page has accounted for...
       sid: liveSid,        // ...in this service instance
+      at: Date.now(),      // when: no more focus time than has really passed since can be credited
       runAt: runAt,
       segs: runSegs
     }));
@@ -6162,6 +6163,10 @@ function nativeSync(){
     return;
   }
   try{
+    if(window.AndroidTimer.setPlan){
+      window.AndroidTimer.setPlan(String(Math.round(modeSeconds("focus")*1000)), String(Math.round(modeSeconds("shortBreak")*1000)),
+        String(Math.round(modeSeconds("longBreak")*1000)), String(state.settings.cycles || 4), String(state.completed || 0), !!state.settings.auto);
+    }
     if(running){
       var end = Date.now() + Math.max(0, remaining)*1000;
       var nb = nextBlock();
@@ -7051,12 +7056,20 @@ var Ambient = (function(){
     while(a0 < nf - 1 && env[a0] < med*.5) a0++;
     while(a1 > 0 && env[a1] < med*.5) a1--;
     a0 = Math.min(a1, a0 + 6);
-    var X = Math.max(4, Math.round(xf/.05)), maxF = Math.round(maxSecs/.05), minF = Math.round(minSecs/.05), best = null, bestCost = 1e9, lg = Math.log;
+    var X = Math.max(4, Math.round(xf/.05)), maxF = Math.round(maxSecs/.05), minF = Math.round(minSecs/.05), best = null, bestCost = 1e9;
+    // Loudness in log terms, and its slow level (a 2 s average): the join has
+    // to keep the slow level the same either side of it (the room doesn't get
+    // louder or quieter where the loop comes round), match moment to moment
+    // through the crossfade, and sit at the sound's usual loudness (not in a
+    // whisper or a burst of crackle, nor in a lull).
+    var Lg = new Float32Array(nf), Ls = new Float32Array(nf), lmed = Math.log(med), H = 20, acc = 0;
+    for(f = 0; f < nf; f++) Lg[f] = Math.log(env[f]);
+    for(f = 0; f < nf; f++){ var lo = Math.max(0, f - H), hi = Math.min(nf - 1, f + H); acc = 0; for(i = lo; i <= hi; i++) acc += Lg[i]; Ls[f] = acc/(hi - lo + 1); }
     for(var s0 = a0; s0 <= a0 + 160 && s0 + minF + X <= a1; s0 += 4){
       for(var e0 = s0 + minF + X; e0 <= Math.min(a1, s0 + maxF + X); e0 += 2){
-        var cost = 0;
-        for(var w = 0; w < X; w++){ var ra = env[s0 + w], rb = env[e0 - X + w]; cost += Math.abs(lg(ra) - lg(rb)) + .6*(ra + rb)/med; }
-        cost = cost/X - (e0 - s0)*.0004;   // a longer loop repeats less: a slight preference
+        var before = Ls[Math.max(0, e0 - X - H)], after = Ls[Math.min(nf - 1, s0 + X + H)], cost = 0;
+        for(var w = 0; w < X; w += 2){ var la = Lg[s0 + w], lb = Lg[e0 - X + w]; cost += .5*Math.abs(la - lb) + .3*(Math.abs(la - lmed) + Math.abs(lb - lmed)); }
+        cost = cost/(X/2) + 3*Math.abs(before - after) + 2*Math.abs(Ls[s0 + (X >> 1)] - Ls[e0 - (X >> 1)]) - (e0 - s0)*.0008;   // (a longer loop repeats less: preferred, within reason)
         if(cost < bestCost){ bestCost = cost; best = [s0, e0]; }
       }
     }
@@ -8842,8 +8855,13 @@ document.getElementById("clockwrap").addEventListener("click", function(){
   window.__touchT = setTimeout(function(){ document.body.classList.remove("touched"); }, 3000);
 });
 window.__nativeCmd = function(cmd){
-  if(cmd === "toggle") toggle();
-  else if(cmd === "skip") endBlock();
+  // The service has already done it (it acts at once, page or no page): the
+  // page takes on what it did rather than doing it a second time. (Presses
+  // made while the app slept arrive here all at once when it wakes; acting on
+  // each of them skipped block after block.)
+  if(cmd === "toggle" || cmd === "skip"){
+    if(!adoptNativeState()){ if(cmd === "toggle") toggle(); else endBlock(); }
+  }
   else if(cmd === "stop"){
     running = false;
     remaining = modeSeconds(mode);
@@ -8892,15 +8910,22 @@ function adoptNativeState(){
   // all of them if this is a different service instance than we last saw.
   var from = (liveSid !== null && liveSid === s.sid) ? liveSeq : 0;
   var done = (Array.isArray(s.done) ? s.done : []).filter(function(e){ return e.seq > from; });
+  // Two hard limits, whatever the records say: they can't overlap one another
+  // (nobody studies twice at once), and together they can't add more focus
+  // time than has really passed since this page last took stock.
+  var budget = (lv && lv.at) ? Math.max(0, (Date.now() - lv.at)/1000) + 5 : Infinity, prevEnd = 0;
   done.forEach(function(e, i){
-    var em = labelMode(e.label);
-    if(!focusLike(em)) return;
+    var em = labelMode(e.label), endMs = +e.end || Date.now(), el = (+e.elapsed || 0)/1000, clipped = false;
+    if(prevEnd && endMs - el*1000 < prevEnd){ el = Math.max(0, (endMs - prevEnd)/1000); clipped = true; }
+    prevEnd = Math.max(prevEnd, endMs);
+    // (A record mostly overlapping the one before it is a duplicate, not a session.)
+    if(!focusLike(em) || el < 1 || (clipped && el < 60)) return;
     // The first is the block this page was on: only its unbanked part counts.
     var banked = (i === 0 && lv && lv.mode === em) ? (lv.committed || 0) : 0;
-    var add = (+e.elapsed || 0)/1000 - banked;
-    if(add > 0) bankAt(+e.end || Date.now(), add);
+    var add = Math.min(el - banked, budget);
+    if(add > 0){ bankAt(endMs, add); budget -= add; }
     // A lock-in isn't a Pomodoro session: it doesn't count toward the long break.
-    if(em === "lockin") lockInEnded((+e.elapsed || 0)/1000); else state.completed++;
+    if(em === "lockin") lockInEnded(el); else state.completed++;
   });
   liveSeq = s.seq || 0;
   liveSid = s.sid || null;

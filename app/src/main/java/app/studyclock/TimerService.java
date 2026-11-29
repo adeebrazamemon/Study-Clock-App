@@ -80,6 +80,37 @@ public class TimerService extends Service {
     private long totalMs = 0L;
 
     /**
+     * The page's session plan, so the service can always work out the next
+     * block itself, however many blocks pass while the page is asleep (one
+     * block of lookahead ran out: a focus block that ended after the service
+     * had already rolled on once sat at "finished" and never went to its
+     * break). Block lengths, sessions before a long break, focus sessions
+     * done so far (for when the long break falls), and whether blocks start
+     * on their own. Static, because the page sets it before the service may
+     * exist. Zero lengths = no plan yet (fall back to the lookahead).
+     */
+    private static long planFocus = 0L, planShort = 0L, planLong = 0L;
+    private static int planCycles = 4, planDone = 0;
+    private static boolean planAuto = false;
+
+    public static void setPlan(long focus, long shortBreak, long longBreak,
+                               int cycles, int doneCount, boolean autoStart) {
+        planFocus = Math.max(0L, focus);
+        planShort = Math.max(0L, shortBreak);
+        planLong = Math.max(0L, longBreak);
+        planCycles = Math.max(1, cycles);
+        planDone = Math.max(0, doneCount);
+        planAuto = autoStart;
+    }
+
+    /** Presses of Skip closer together than this count once (the button can
+     *  lag, and a lagging button gets pressed again). */
+    private static final long SKIP_DEBOUNCE_MS = 900L;
+    private long lastSkipAt = 0L;
+    /** When the last recorded block ended: no record may overlap it. */
+    private long lastDoneEnd = 0L;
+
+    /**
      * Blocks this service finished on its own (ran out, or Skip on the
      * notification), oldest first, each numbered by seq. The page only learns
      * about the CURRENT block from snapshotJson(), so without this a focus block
@@ -95,10 +126,16 @@ public class TimerService extends Service {
     private final long sid = System.currentTimeMillis();
 
     private void recordDone(long elapsedMs, long endAt) {
+        long el = Math.max(0L, Math.min(elapsedMs, totalMs > 0 ? totalMs : elapsedMs));
+        // Nobody studies twice at once: a block can't reach back past the end
+        // of the one recorded before it.
+        if (lastDoneEnd > 0L) el = Math.min(el, Math.max(0L, endAt - lastDoneEnd));
+        if (el <= 0L) return;
+        lastDoneEnd = Math.max(lastDoneEnd, endAt);
         try {
             JSONObject o = new JSONObject();
             o.put("label", label);
-            o.put("elapsed", Math.max(0L, Math.min(elapsedMs, totalMs > 0 ? totalMs : elapsedMs)));
+            o.put("elapsed", el);
             o.put("end", endAt);
             synchronized (done) {
                 o.put("seq", ++seq);
@@ -190,27 +227,36 @@ public class TimerService extends Service {
             if (listener != null) listener.onCommand("toggle");
 
         } else if (ACTION_SKIP.equals(action)) {
-            // Act locally first (see ACTION_TOGGLE above): pressing Skip on the
-            // notification used to depend entirely on the page being reachable
-            // to call endBlock(), which silently did nothing if the WebView
-            // wasn't around to run it. Advancing here means Skip always moves
-            // the notification on; if the page *is* reachable it still gets
-            // the callback below and its own, more complete recompute (task
-            // and category time, state.completed, ...) naturally supersedes
-            // this simpler guess when it calls startTimer/updateRunning.
-            cancelEnd();
+            // Act locally (see ACTION_TOGGLE above): Skip always moves the
+            // notification on, whether or not the page is around; the page
+            // then adopts what happened here (it doesn't skip a second time).
             long now = System.currentTimeMillis();
-            long left = paused ? pausedRemaining : Math.max(0L, endTime - now);
-            recordDone(totalMs - left, now);
-            advanceQueued(now);
-            if (listener != null) listener.onCommand("skip");
+            if (now - lastSkipAt >= SKIP_DEBOUNCE_MS) {
+                lastSkipAt = now;
+                cancelEnd();
+                // Only the time actually spent in THIS block is recorded, and
+                // only once. A block that already ran out was recorded when it
+                // did (nothing left now); one that never started has nothing
+                // spent. (Recording "the whole block" on every press is what
+                // turned a dozen presses on a finished block into hours.)
+                long left = paused ? pausedRemaining : Math.max(0L, endTime - now);
+                boolean finishedAlready = paused && pausedRemaining <= 0L;
+                long elapsed = finishedAlready ? 0L : Math.max(0L, totalMs - left);
+                // A running block that already ran out (its alarm late) ended
+                // when it ran out, not now.
+                if (elapsed > 0L) recordDone(elapsed, paused ? now : Math.min(now, endTime));
+                advanceQueued(now, elapsed > 0L);
+                if (listener != null) listener.onCommand("skip");
+            }
 
         } else if (ACTION_BLOCK_END.equals(action)) {
             onBlockEnd();
 
         } else if (ACTION_TICK.equals(action)) {
-            // Nothing to do here beyond falling through to the repost below;
-            // this action exists only to wake up and refresh the progress bar.
+            // Mainly wakes up to refresh the progress bar. It also catches a
+            // block whose end-of-block alarm is running late (a power-saving
+            // tablet can hold it back), so the notification never sits at 0:00.
+            if (!paused && System.currentTimeMillis() >= endTime + GRACE_MS) onBlockEnd();
 
         } else if (ACTION_STOP.equals(action)) {
             if (listener != null) listener.onCommand("stop");
@@ -234,12 +280,15 @@ public class TimerService extends Service {
     private void onBlockEnd() {
         if (paused) return;
         if (System.currentTimeMillis() < endTime) return;
-        alertFinished(this, isLockIn() ? "Lock-in ended" : label + " done",
-                nextLabel != null && !nextLabel.isEmpty() ? "Next: " + nextLabel : "Session finished.");
+        String finished = label;
+        boolean lock = isLockIn();
         // It ran its whole length, ending at endTime (not now: this alarm can
         // fire late under Doze, and that lag isn't study time).
         recordDone(totalMs, endTime);
-        advanceQueued(endTime);
+        advanceQueued(endTime, true);
+        boolean more = !(paused && pausedRemaining <= 0L);
+        alertFinished(this, lock ? "Lock-in ended" : finished + " done",
+                more ? "Next: " + label : "Session finished.");
     }
 
     /**
@@ -248,25 +297,43 @@ public class TimerService extends Service {
      * alertFinished: it is a deliberate foreground action, so it just updates
      * the notification quietly rather than also firing a heads-up alert.
      */
-    private void advanceQueued(long startAt) {
-        if (nextLabel == null || nextMs <= 0L) {
-            // Nothing queued, so stop counting rather than run into negative time.
+    private void advanceQueued(long startAt, boolean focusCounted) {
+        String queuedLabel = null;
+        long queuedMs = 0L;
+        boolean autoStart = auto;
+        if (planFocus > 0L && !isLockIn()) {
+            // The same rule as the page's blockFinished(): a finished focus
+            // session goes to a break (a long one every planCycles sessions),
+            // a break goes back to focus.
+            if ("Focus".equals(label)) {
+                if (focusCounted) planDone++;
+                boolean longOne = focusCounted && planDone % planCycles == 0;
+                queuedLabel = longOne ? "Long break" : "Short break";
+                queuedMs = longOne ? planLong : planShort;
+            } else {
+                queuedLabel = "Focus";
+                queuedMs = planFocus;
+            }
+            autoStart = planAuto;
+        } else if (nextLabel != null && nextMs > 0L) {
+            queuedLabel = nextLabel;
+            queuedMs = nextMs;
+        }
+        // The one block of lookahead is spent either way; the page refills it.
+        nextLabel = null;
+        nextMs = 0L;
+        if (queuedLabel == null || queuedMs <= 0L) {
+            // Nothing follows (a lock-in): stop counting rather than run into negative time.
             paused = true;
             pausedRemaining = 0L;
             return;
         }
-
-        String queuedLabel = nextLabel;
-        long queuedMs = nextMs;
-        // Only one block of lookahead. The page refills it when it wakes.
-        nextLabel = null;
-        nextMs = 0L;
         label = queuedLabel;
         // queuedMs is the queued block's full length (focus/short/long break all
         // differ), so it doubles as the new totalMs for the progress bar.
         totalMs = queuedMs;
 
-        if (auto) {
+        if (autoStart) {
             // From when the previous block really ended, not from whenever this
             // ran (a late alarm). If that's already past, the next alarm fires
             // straight away and records this block as finished too.
