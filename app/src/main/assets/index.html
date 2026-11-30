@@ -1272,7 +1272,7 @@
     <!-- A quick, no-guessing way to confirm a sideloaded APK actually
          updated -- bump this alongside build.gradle's versionName. -->
     <div class="appinfo">
-      <p class="hint" id="appversion">App version 4.7.8</p>
+      <p class="hint" id="appversion">App version 4.7.9</p>
       <a class="linklike" id="dl-apk"
          href="https://github.com/adeebrazamemon/Study-Clock-App/releases/latest/download/app-debug.apk">Download the Android app (APK)</a>
     </div>
@@ -2477,6 +2477,24 @@ var SNOW = [.95, .97, 1], NEEDLE = [.045, .085, .075], BARK = [.16, .1, .07], WO
     WOOD3 = [.26, .16, .09], STONE = [.36, .35, .35], FRAME = [.72, .68, .6], PLASTER = [.84, .81, .75], SHINGLE = [.16, .15, .16], IRON = [.07, .07, .08];
 var WARM = [1, .72, .38];
 function P(g, pts, fill){ g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); for(var i = 1; i < pts.length; i++) g.lineTo(pts[i][0], pts[i][1]); g.closePath(); g.fillStyle = fill; g.fill(); }
+/* Soft shapes, cheaply: a group of shapes is painted onto a small spare
+   canvas (a fraction of the painting's size) and laid down scaled up, so its
+   edges come out soft -- one step for the whole group, and no blur filter.
+   (A blur on every small shape, thousands of them, is what overloaded
+   devices.) scale: the spare's size against the painting; smaller = softer. */
+var spare = null;
+function softly(g, scale, draw){
+  var W = g.canvas.width, H = g.canvas.height, w = Math.max(1, Math.round(W*scale)), h = Math.max(1, Math.round(H*scale));
+  if(!spare) spare = document.createElement("canvas");
+  if(spare.width !== w || spare.height !== h){ spare.width = w; spare.height = h; }
+  var o = spare.getContext("2d"), t = g.getTransform ? g.getTransform() : null, sx = w/W, sy = h/H;
+  o.setTransform(1, 0, 0, 1, 0, 0); o.clearRect(0, 0, w, h);
+  if(t) o.setTransform(t.a*sx, t.b*sy, t.c*sx, t.d*sy, t.e*sx, t.f*sy); else o.setTransform(sx, 0, 0, sy, 0, 0);
+  draw(o);
+  g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.imageSmoothingEnabled = true;
+  if("imageSmoothingQuality" in g) g.imageSmoothingQuality = "high";
+  g.drawImage(spare, 0, 0, W, H); g.restore();
+}
 function lerpP(a, b, t){ return [a[0] + (b[0] - a[0])*t, a[1] + (b[1] - a[1])*t]; }
 // Glass as it looks by day or by night (lit windows are added live on top).
 function glassC(light, hz){ return rgbs(mixc(shadeC([.06, .08, .12], .2, .9, light, hz), light.sky, .12)); }
@@ -2496,9 +2514,11 @@ function bank(g, a, b, hgt, fill, r){
 }
 // A soft dark band where a building meets the snow.
 function contact(g, x0, x1, y, light, hz){
-  g.save(); if("filter" in g) g.filter = "blur(2px)";
-  g.fillStyle = rgbs(shadeC(SNOW, 0, .3, light, hz), .55);
-  g.beginPath(); g.ellipse((x0 + x1)/2, y + 1, (x1 - x0)/2 + 6, 5, 0, 0, Math.PI*2); g.fill();
+  var rx = (x1 - x0)/2 + 8, ry = 6, c = shadeC(SNOW, 0, .3, light, hz);
+  g.save(); g.translate((x0 + x1)/2, y + 1); g.scale(1, ry/rx);
+  var gr = g.createRadialGradient(0, 0, 0, 0, 0, rx);
+  gr.addColorStop(0, rgbs(c, .55)); gr.addColorStop(.8, rgbs(c, .42)); gr.addColorStop(1, rgbs(c, 0));
+  g.fillStyle = gr; g.beginPath(); g.arc(0, 0, rx, 0, Math.PI*2); g.fill();
   g.restore();
 }
 // A shadow thrown across the snow away from the low sun (to the right and a
@@ -2506,7 +2526,7 @@ function contact(g, x0, x1, y, light, hz){
 function throwShadow(g, x, y, w, h, light){
   if(!light.shadowA) return;
   var len = h*light.shadowLen, dy = len*.1;
-  g.save(); if("filter" in g) g.filter = "blur(" + Math.max(1.5, w*.05).toFixed(1) + "px)";
+  g.save();   // (drawn inside softly(): the group is softened as one)
   g.fillStyle = rgbs(shadeC(SNOW, 0, .5, light), light.shadowA);
   g.beginPath(); g.moveTo(x - w*.35, y + 2);
   g.quadraticCurveTo(x + len*.4, y - w*.18 + dy*.4, x + len, y + dy);
@@ -2672,9 +2692,9 @@ function chalet(g, x, y, w, side, light, o){
   P(g, [P1, P2, [P2[0], P2[1] + snowT*.9], [P1[0], P1[1] + snowT*.9]], fas);
   P(g, [P1, O1, [O1[0], O1[1] + snowT*.9], [P1[0], P1[1] + snowT*.9]], fas);
   // A soft shadow under the eaves.
-  g.save(); if("filter" in g) g.filter = "blur(" + Math.max(1, w*.012).toFixed(1) + "px)";
-  P(g, [[x0, yt], [x1, yt], [x1, yt + wallH*.09], [x0, yt + wallH*.09]], "rgba(0,0,0,.18)");
-  g.restore();
+  var eg = g.createLinearGradient(0, yt, 0, yt + wallH*.12);
+  eg.addColorStop(0, "rgba(0,0,0,.2)"); eg.addColorStop(1, "rgba(0,0,0,0)");
+  P(g, [[x0, yt], [x1, yt], [x1, yt + wallH*.12], [x0, yt + wallH*.12]], eg);
   P(g, [[P1[0], P1[1] - snowT*.6], [P2[0], P2[1] - snowT*.4], [P3[0], P3[1] - snowT*.4], [P4[0], P4[1] - snowT*.6]], rgbs(shadeC(SNOW, .92, .65, light, hz)));
   P(g, [[P1[0], P1[1] - snowT*.6], [P2[0], P2[1] - snowT*.4], [P2[0], P2[1] + snowT*.35], [P1[0], P1[1] + snowT*.2]], rgbs(shadeC(SNOW, .55, .6, light, hz)));
   P(g, [[P1[0], P1[1] - snowT*.6], [O1[0], O1[1] - snowT*.3], [O1[0], O1[1] + snowT*.35], [P1[0], P1[1] + snowT*.2]], rgbs(shadeC(SNOW, side > 0 ? .9 : .25, .6, light, hz)));
@@ -2899,13 +2919,13 @@ function paintScene(g, light){
   function pathFill(clip){
     g.save();
     if(clip){ g.beginPath(); clip(); g.clip(); }
-    if("filter" in g) g.filter = "blur(1.2px)";
-    g.fillStyle = rgbs(shadeC(SNOW, .5, .5, light), .5);
-    g.beginPath(); g.moveTo(pe.L[0][0], pe.L[0][1]);
-    pe.L.forEach(function(p){ g.lineTo(p[0], p[1]); });
-    pe.R.slice().reverse().forEach(function(p){ g.lineTo(p[0], p[1]); });
-    g.closePath(); g.fill();
-    g.filter = "none";
+    softly(g, .4, function(o){
+      o.fillStyle = rgbs(shadeC(SNOW, .5, .5, light), .5);
+      o.beginPath(); o.moveTo(pe.L[0][0], pe.L[0][1]);
+      pe.L.forEach(function(p){ o.lineTo(p[0], p[1]); });
+      pe.R.slice().reverse().forEach(function(p){ o.lineTo(p[0], p[1]); });
+      o.closePath(); o.fill();
+    });
     // Footprints along it, smaller with distance.
     var fr = mulberry(9);
     g.fillStyle = rgbs(shadeC(SNOW, .1, .5, light), .45);
@@ -2945,7 +2965,7 @@ function paintScene(g, light){
   [.24, .46, .66].forEach(lamp);
   items.sort(function(a, b){ return a.y - b.y; });
   // Their shadows on the snow first, then the things themselves.
-  items.forEach(function(it){ if(it.kind !== "lamp") throwShadow(g, it.x + (it.kind === "tree" ? 0 : it.w*.35), it.y, it.w, it.h*(it.kind === "tree" ? 1 : .6), light); });
+  softly(g, .2, function(o){ items.forEach(function(it){ if(it.kind !== "lamp") throwShadow(o, it.x + (it.kind === "tree" ? 0 : it.w*.35), it.y, it.w, it.h*(it.kind === "tree" ? 1 : .6), light); }); });
   items.forEach(function(it){
     var res = null;
     if(it.kind === "tree") spruce(g, it.x, it.y, it.h, light, {seed:it.o.seed, snow:1, haze:it.o.haze});
@@ -2964,10 +2984,10 @@ function paintScene(g, light){
   fg.addColorStop(0, rgbs(shadeC(SNOW, .85, .62, light))); fg.addColorStop(1, rgbs(shadeC(SNOW, .7, .64, light)));
   g.fillStyle = fg; g.beginPath(); belowFront(); g.fill();
   // Its surface: soft hollows, then wind ripples (a shadowed edge with a lit one above).
-  g.save(); if("filter" in g) g.filter = "blur(6px)";
-  g.fillStyle = rgbs(shadeC(SNOW, .15, .55, light), .4);
-  [[420, 846, 160, 10], [1200, 884, 220, 12], [1400, 872, 160, 9], [700, 818, 120, 7], [80, 880, 140, 8]].forEach(function(e){ g.beginPath(); g.ellipse(e[0], e[1], e[2], e[3], 0, 0, Math.PI*2); g.fill(); });
-  g.restore();
+  softly(g, .1, function(o){
+    o.fillStyle = rgbs(shadeC(SNOW, .15, .55, light), .4);
+    [[420, 846, 160, 10], [1200, 884, 220, 12], [1400, 872, 160, 9], [700, 818, 120, 7], [80, 880, 140, 8]].forEach(function(e){ o.beginPath(); o.ellipse(e[0], e[1], e[2], e[3], 0, 0, Math.PI*2); o.fill(); });
+  });
   var rr = mulberry(31);
   g.lineCap = "round";
   for(k = 0; k < 70; k++){
@@ -3002,7 +3022,7 @@ function paintScene(g, light){
   [[112, 826, 62, 22], [186, 842, 44, 16]].forEach(function(e){ g.beginPath(); g.ellipse(e[0], e[1], e[2], e[3], 0, 0, Math.PI*2); g.fill(); });
   shrub(g, 300, 866, 1.15, light, 5); shrub(g, 380, 878, .85, light, 6); shrub(g, 742, 884, 1, light, 7); shrub(g, 1180, 894, 1.2, light, 8);
   // Big framing spruces, with their shadows.
-  [[36, 912, 640, 31], [165, 906, 460, 32], [1590, 914, 690, 33], [1455, 910, 470, 34]].forEach(function(t){ throwShadow(g, t[0], t[1], t[2]*.5, t[2], light); });
+  softly(g, .12, function(o){ [[36, 912, 640, 31], [165, 906, 460, 32], [1590, 914, 690, 33], [1455, 910, 470, 34]].forEach(function(t){ throwShadow(o, t[0], t[1], t[2]*.5, t[2], light); }); });
   [[36, 912, 640, 31], [165, 906, 460, 32], [1590, 914, 690, 33], [1455, 910, 470, 34]].forEach(function(t){ spruce(g, t[0], t[1], t[2], light, {seed:t[3], snow:1, haze:0}); });
   return out;
 }
@@ -3021,7 +3041,7 @@ function peaks(g){
   list.sort(function(a, b){ return a[1] - b[1]; });
   return list.slice(0, 4);
 }
-return {terrainGrid:terrainGrid, shadows:shadows, paintTerrain:paintTerrain, smoothColumns:smoothColumns, paintScene:paintScene, shadeC:shadeC, peaks:peaks, frontY:frontY, perlin:perlin, rgbs:rgbs, mulberry:mulberry, P:P, mixc:mixc, lerpP:lerpP};
+return {terrainGrid:terrainGrid, shadows:shadows, paintTerrain:paintTerrain, smoothColumns:smoothColumns, paintScene:paintScene, shadeC:shadeC, peaks:peaks, frontY:frontY, perlin:perlin, rgbs:rgbs, mulberry:mulberry, P:P, mixc:mixc, lerpP:lerpP, softly:softly};
 })();
 
 // The light at each stage of the day: morning, afternoon, sunset, a moonlit
@@ -3149,14 +3169,19 @@ function artPump(c){
   var i = c.queue.shift();
   c.busy = true;
   var cv = document.createElement("canvas"); cv.width = Math.round(1600*c.k); cv.height = Math.round(900*c.k);
-  c.spec.paint(c, i, cv, function(meta){
+  // (Each painter also catches errors in its own slices: a step that fails
+  // is skipped, so a stage is never left "busy" for good.)
+  var settled = false;
+  function failed(){ if(settled) return; settled = true; c.busy = false; artPump(c); }
+  try{ c.spec.paint(c, i, cv, function(meta){
+    if(settled) return; settled = true;
     if(!c.meta && meta){ c.meta = meta; ArtStore.put(c.base + ":meta", meta); }
     c.frames[i] = cv; c.busy = false;
     artNotify(c, i);
     // Keep it for next time.
     try{ cv.toBlob(function(b){ if(b) ArtStore.put(c.base + ":" + i, b); }, "image/webp", .9); }catch(e){}
     artPump(c);
-  });
+  }); }catch(e){ failed(); }
 }
 /* Two canvases showing a painted scene's stages: the lower stage, and the
    next fading in over it. Sized by CSS exactly like the drawing ("cover" =
@@ -3208,7 +3233,7 @@ function stageFrom(stops, p){
   return {i:last, j:last, t:0};
 }
 
-var WINTER_ART_VERSION = "w5";
+var WINTER_ART_VERSION = "w6";
 var WINTER_SPEC = {id:"winter", ver:WINTER_ART_VERSION, n:WINTER_LIGHTS.length,
   // The terrain and its shadows, once for every stage.
   prep:function(c, done){ WinterArt.terrainGrid(c.k, function(g){ WinterArt.shadows(g, function(){ c.grid = g; c.peaks = WinterArt.peaks(g); done(); }); }); },
@@ -3216,14 +3241,15 @@ var WINTER_SPEC = {id:"winter", ver:WINTER_ART_VERSION, n:WINTER_LIGHTS.length,
     var g = c.grid, cx = cv.getContext("2d"), img = cx.createImageData(cv.width, cv.height), col = 0, light = WINTER_LIGHTS[i];
     (function chunk(){
       var t0 = performance.now();
-      while(col < g.cols && performance.now() - t0 < 10){ WinterArt.paintTerrain(g, img, light, col, col + 24); col += 24; }
+      while(col < g.cols && performance.now() - t0 < 10){ try{ WinterArt.paintTerrain(g, img, light, col, col + 24); }catch(e){} col += 24; }
       if(col < g.cols){ setTimeout(chunk, 0); return; }
       setTimeout(function(){
-        WinterArt.smoothColumns(img);
-        cx.putImageData(img, 0, 0);
+        try{ WinterArt.smoothColumns(img); cx.putImageData(img, 0, 0); }catch(e){}
         setTimeout(function(){
           cx.setTransform(c.k, 0, 0, c.k, 0, 0);
-          done({out:WinterArt.paintScene(cx, light), peaks:c.peaks});
+          var out = null;
+          try{ out = WinterArt.paintScene(cx, light); }catch(e){}
+          done({out:out || {wins:[], smoke:[], lamps:[]}, peaks:c.peaks});
         }, 0);
       }, 0);
     })();
@@ -3443,7 +3469,7 @@ function buildWinter(ctx){
    the windows and the porch lantern lit, fireflies in the garden.
    ============================================================ */
 var CountryArt = (function(){
-var A = WinterArt, perlin = A.perlin, shadeC = A.shadeC, rgbs = A.rgbs, mulberry = A.mulberry, P = A.P, mixc = A.mixc, lerpP = A.lerpP;
+var A = WinterArt, perlin = A.perlin, shadeC = A.shadeC, rgbs = A.rgbs, mulberry = A.mulberry, P = A.P, mixc = A.mixc, lerpP = A.lerpP, softly = A.softly;
 var TAU = Math.PI*2;
 function sm(a, b, v){ var t = (v - a)/(b - a); t = t < 0 ? 0 : t > 1 ? 1 : t; return t*t*(3 - 2*t); }
 function cl(v){ return v < 0 ? 0 : v > 1 ? 1 : v; }
@@ -3456,8 +3482,6 @@ function leafShape(g, x, y, len, wid, a){
   var c = Math.cos(a), s = Math.sin(a), hx = c*len/2, hy = s*len/2, px = -s*wid*1.25, py = c*wid*1.25;
   g.moveTo(x - hx, y - hy); g.quadraticCurveTo(x + px, y + py, x + hx, y + hy); g.quadraticCurveTo(x - px, y - py, x - hx, y - hy);
 }
-function blurOn(g, px){ if("filter" in g) g.filter = "blur(" + px + "px)"; }
-function blurOff(g){ if("filter" in g) g.filter = "none"; }
 // How much smaller things are with distance: 0 at the horizon, 1 at the bottom edge.
 function persp(y){ return Math.max(.05, (y - 470)/430); }
 
@@ -3589,7 +3613,7 @@ function limb(g, pts, light, o){
   if(o.moss){
     var mr = mulberry((o.seed || 3) + 9), mo = Math.max(2, Math.round((n - 1)*o.moss));
     // Soft patches where it has taken hold, thicker low down.
-    g.save(); if("filter" in g) g.filter = "blur(1.5px)";
+    g.save();
     for(i = 0; i <= mo; i++){
       var q4 = pts[i];
       for(var k2 = 0; k2 < 3; k2++){
@@ -3664,7 +3688,7 @@ function ridgeY(x, L){
   return [486, 518, 552][L] - [28, 34, 26][L]*(.5 + .5*Math.sin(x/[300, 210, 160][L] + [1.1, .2, 2.4][L])) - [12, 14, 10][L]*perlin(x/140, L*3.7 + .5, 70 + L);
 }
 function hills(g, light){
-  var x, L, fr = mulberry(91);
+  var x, L, k, fr = mulberry(91);
   for(L = 0; L < 3; L++){
     var hz = [.66, .5, .34][L];
     g.save();
@@ -3676,13 +3700,13 @@ function hills(g, light){
     g.fillStyle = gr; g.fill();
     g.clip();
     // Meadows and fields as soft patches of different greens and golds.
-    if("filter" in g) g.filter = "blur(" + (3 + L*2) + "px)";
-    for(var k = 0; k < 14; k++){
-      var px = fr()*1600, py = ridgeY(px, L) + 12 + fr()*70;
-      g.fillStyle = rgbs(shadeC([[.3, .42, .1], [.46, .45, .15], [.2, .34, .08], [.5, .44, .2]][k % 4], 1, .55, light, hz), .45);
-      g.beginPath(); g.ellipse(px, py, 60 + fr()*120, 10 + fr()*16, (fr() - .5)*.2, 0, TAU); g.fill();
-    }
-    if("filter" in g) g.filter = "none";
+    softly(g, .25, function(o){
+      for(var k = 0; k < 14; k++){
+        var px = fr()*1600, py = ridgeY(px, L) + 12 + fr()*70;
+        o.fillStyle = rgbs(shadeC([[.3, .42, .1], [.46, .45, .15], [.2, .34, .08], [.5, .44, .2]][k % 4], 1, .55, light, hz), .45);
+        o.beginPath(); o.ellipse(px, py, 60 + fr()*120, 10 + fr()*16, (fr() - .5)*.2, 0, TAU); o.fill();
+      }
+    });
     if(L > 0){
       // Copses and lone trees standing in the haze.
       var tr = mulberry(150 + L), groups = L === 1 ? 9 : 7;
@@ -3752,16 +3776,18 @@ function lawn(g, light){
   g.fillStyle = gr; g.fill();
   // The shade under the trees, flecked with sun (soft-edged).
   var S = 14;
-  g.save(); if("filter" in g) g.filter = "blur(5px)";
-  for(var y = 598; y < 905; y += S*.5){
-    for(x = -10; x < 1610; x += S){
-      var sh = shadeAt(x, y, light);
-      if(sh < .03) continue;
-      g.fillStyle = rgbs(shadeC(GRASS_D, .1, .38, light), Math.min(.9, sh*1.05));
-      g.fillRect(x - S*.5, y - S*.25, S + 1, S*.5 + 1);
+  softly(g, .12, function(o){
+    var col = rgbs(shadeC(GRASS_D, .1, .38, light));
+    for(var y = 598; y < 905; y += S*.5){
+      for(var xx = -10; xx < 1610; xx += S){
+        var sh = shadeAt(xx, y, light);
+        if(sh < .03) continue;
+        o.globalAlpha = Math.min(.9, sh*1.05); o.fillStyle = col;
+        o.fillRect(xx - S*.5, y - S*.25, S + 1, S*.5 + 1);
+      }
     }
-  }
-  g.restore();
+    o.globalAlpha = 1;
+  });
   grassBlades(g, -20, 1620, 600, 720, 5200, light, 7, false);
 }
 
@@ -4070,11 +4096,14 @@ function cottage(g, light, out){
   // Dappled shade from the big oak over the right of the house.
   g.save();
   g.beginPath(); g.moveTo(EL[0], EL[1] + 160); g.lineTo(EL[0], EL[1]); g.lineTo(RL[0], RL[1] - 10); g.lineTo(RR[0], RR[1] - 10); g.lineTo(X1 + BX + 40, EY + BY); g.lineTo(X1 + BX + 40, GY + 20); g.lineTo(EL[0], GY + 20); g.closePath(); g.clip();
-  if("filter" in g) g.filter = "blur(3px)";
-  for(y = RY - 10; y < GY + 10; y += 5) for(x = 940; x < X1 + BX + 40; x += 6){
-    var s2 = oakShade(x, y); if(s2 < .04) continue;
-    g.fillStyle = "rgba(25,20,40," + (s2*.55).toFixed(3) + ")"; g.fillRect(x, y, 6.5, 5.5);
-  }
+  softly(g, .3, function(o){
+    o.fillStyle = "rgb(25,20,40)";
+    for(var yy = RY - 10; yy < GY + 10; yy += 5) for(var xx = 940; xx < X1 + BX + 40; xx += 6){
+      var s2 = oakShade(xx, yy); if(s2 < .04) continue;
+      o.globalAlpha = s2*.55; o.fillRect(xx, yy, 6.5, 5.5);
+    }
+    o.globalAlpha = 1;
+  });
   g.restore();
   // Climbing roses round the porch and up between the windows.
   roses(g, [[680, 656, 670, 462, 30, 44], [860, 656, 870, 466, 30, 42], [980, 652, 980, 540, 16, 22], [620, 654, 650, 552, 24, 18], [1072, 652, 1060, 540, 18, 18]], light, 81);
@@ -4315,7 +4344,7 @@ function paintSteps(g, light){
     function(){ drawOak(g, oR, light, "front"); },
     function(){ meadowLeaves(g, 760, 930, 3200, light, 221); grassBlades(g, -20, 1620, 770, 915, 1100, light, 222, true); },
     function(){ daisies(g, front, light); wildflowers(g, 780, 900, 40, light, 223); },
-    function(){ blurOn(g, 1.6); cornerLeaves(g, light); blurOff(g); glow(g, light); }
+    function(){ cornerLeaves(g, light); glow(g, light); }
   ]};
 }
 function paintAll(g, light){ var p = paintSteps(g, light); p.steps.forEach(function(s){ s(); }); return p.out; }
@@ -4349,14 +4378,17 @@ function countrySun(p){
   for(var i = 1; i < COUNTRY_SUN.length; i++) if(p <= COUNTRY_SUN[i][0]){ var a = COUNTRY_SUN[i - 1], b = COUNTRY_SUN[i], t = smooth(0, 1, (p - a[0])/((b[0] - a[0]) || 1)); return [lerp(a[1], b[1], t), lerp(a[2], b[2], t)]; }
   return [COUNTRY_SUN[4][1], COUNTRY_SUN[4][2]];
 }
-var COUNTRY_ART_VERSION = "c2";
+var COUNTRY_ART_VERSION = "c3";
 var COUNTRY_SPEC = {id:"countryside", ver:COUNTRY_ART_VERSION, n:COUNTRY_LIGHTS.length,
   paint:function(c, i, cv, done){
     var cx = cv.getContext("2d"); cx.setTransform(c.k, 0, 0, c.k, 0, 0);
     var job = CountryArt.paintSteps(cx, COUNTRY_LIGHTS[i]), s = 0;
+    // One step at a time, each finished (drawn, not just queued up: the
+    // one-pixel read makes the canvas draw it now) before the next, so the
+    // drawing work is spread out instead of landing all at once.
     (function chunk(){
-      var t0 = performance.now();
-      while(s < job.steps.length && performance.now() - t0 < 12) job.steps[s++]();
+      try{ job.steps[s](); cx.getImageData(0, 0, 1, 1); }catch(e){}
+      s++;
       if(s < job.steps.length) setTimeout(chunk, 0); else done({out:job.out});
     })();
   }};
@@ -4743,9 +4775,13 @@ var DUNES_SPEC = {id:"dunes", ver:DUNES_ART_VERSION, n:DUNES_LIGHTS.length,
     function paint(S){
       (function chunk(){
         var t0 = performance.now();
-        while(col < g.cols && performance.now() - t0 < 10){ DunesArt.paintTerrain(g, S, img, light, col, col + 24); col += 24; }
+        while(col < g.cols && performance.now() - t0 < 10){ try{ DunesArt.paintTerrain(g, S, img, light, col, col + 24); }catch(e){} col += 24; }
         if(col < g.cols){ setTimeout(chunk, 0); return; }
-        setTimeout(function(){ DunesArt.smoothColumns(img); cx.putImageData(img, 0, 0); done({crests:DunesArt.crests(g)}); }, 0);
+        setTimeout(function(){
+          var crests = [];
+          try{ DunesArt.smoothColumns(img); cx.putImageData(img, 0, 0); crests = DunesArt.crests(g); }catch(e){}
+          done({crests:crests});
+        }, 0);
       })();
     }
     // Each sun throws its own shadows (none at night).
