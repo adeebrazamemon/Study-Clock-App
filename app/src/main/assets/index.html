@@ -163,7 +163,7 @@
   .lbrow .v{font-variant-numeric:tabular-nums;color:var(--muted);font-size:13px;text-align:right}
   .lbfoot{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:10px;font-size:12.5px;color:var(--muted)}
   .lbnote{margin:8px 0 0}
-  .lbactions{display:flex;gap:10px;flex-wrap:wrap}
+  .lbactions{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap}
   #dlg-friends{width:min(420px,calc(100vw - 32px))}
   .frh{font-size:13px;font-weight:600;margin:16px 0 8px;color:var(--ink)}
   .frcode-row{display:flex;gap:10px;align-items:center;margin-bottom:8px}
@@ -9043,8 +9043,8 @@ function renderFriends(){
   var body = document.getElementById("lb-body"), manage = document.getElementById("lb-manage");
   manage.hidden = !frOn();
   if(!frOn()){
-    body.innerHTML = '<div class="lbactions"><button type="button" class="primary" id="lb-start">Add friends</button>' +
-      '<button type="button" class="ghost" id="lb-hide">Not now</button></div>';
+    body.innerHTML = '<div class="lbactions"><button type="button" class="chip-empty" id="lb-start">+ Add friends</button>' +
+      '<button type="button" class="linklike" id="lb-hide">Not now</button></div>';
     document.getElementById("lb-start").addEventListener("click", openFriends);
     document.getElementById("lb-hide").addEventListener("click", function(){ state.settings.frHide = true; save(true); renderFriends(); });
     return;
