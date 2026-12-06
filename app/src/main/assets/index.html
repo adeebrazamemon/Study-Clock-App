@@ -7155,11 +7155,21 @@ var Ambient = (function(){
     var oc = new OfflineAudioContext(2, 1, rate);
     return new Promise(function(res, rej){ oc.decodeAudioData(ab.slice(0), res, rej); });   // callback form: older WebViews
   }
+  // Recordings that are one clip repeated: the fire is a 112.6 s clip that
+  // its source plays over and over, so its loop is exactly one repeat, taken
+  // from 2 s in. Its end then runs straight on into its start, as in the
+  // source; a quarter-second blend covers the encoding's small differences.
+  var EXACT = {"fire.mp3":{at:2, len:112.645875}};
   // A seamless loop from a decoded recording (see above). minSecs/maxSecs:
-  // how long it may be; xf: the crossfade at the join, in seconds.
-  function makeLoop(b, minSecs, maxSecs, xf){
+  // how long it may be; xf: the crossfade at the join, in seconds; exact: a
+  // known repeat to loop on instead (EXACT).
+  function makeLoop(b, minSecs, maxSecs, xf, exact){
     var sr = b.sampleRate, nch = b.numberOfChannels, FR = Math.floor(sr*.05), nf = Math.floor(b.length/FR), chs = [], c, i, f;
     for(c = 0; c < nch; c++) chs.push(b.getChannelData(c));
+    if(exact && b.length >= Math.round((exact.at + exact.len + .5)*sr)){
+      var xS = Math.round(exact.at*sr), xF = Math.round(.25*sr);
+      return finishLoop(b, chs, xS, xS + Math.round(exact.len*sr) + xF, xF, true);
+    }
     // Loudness every 50 ms.
     var env = new Float32Array(nf);
     for(f = 0; f < nf; f++){ var s = 0; for(c = 0; c < nch; c++){ var d = chs[c]; for(i = f*FR; i < (f + 1)*FR; i++) s += d[i]*d[i]; } env[f] = Math.sqrt(s/(FR*nch)) + 1e-7; }
@@ -7189,10 +7199,16 @@ var Ambient = (function(){
     var S, E, F;
     if(best){ S = best[0]*FR; E = best[1]*FR; F = X*FR; }
     else { S = 0; E = b.length; F = Math.min(Math.floor(b.length/4), Math.floor(sr*.5)); }
-    var n = E - S - F, data = [], sum = 0;
+    return finishLoop(b, chs, S, E, F, false);
+  }
+  // The loop is S..E-F, its first F samples blended with the F after E-F
+  // (what would have followed its end). `same`: the two are the same sound
+  // (an exact repeat), so a straight blend; otherwise an equal-power one.
+  function finishLoop(b, chs, S, E, F, same){
+    var nch = chs.length, sr = b.sampleRate, n = E - S - F, data = [], sum = 0, c, i;
     for(c = 0; c < nch; c++){
       var src = chs[c], d2 = src.slice(S, S + n);
-      for(i = 0; i < F; i++){ var t = i/F; d2[i] = src[S + i]*Math.sqrt(t) + src[E - F + i]*Math.sqrt(1 - t); }   // equal-power join
+      for(i = 0; i < F; i++){ var t = i/F; d2[i] = same ? src[S + i]*t + src[E - F + i]*(1 - t) : src[S + i]*Math.sqrt(t) + src[E - F + i]*Math.sqrt(1 - t); }
       for(i = 0; i < n; i++) sum += d2[i]*d2[i];
       data.push(d2);
     }
@@ -7213,7 +7229,7 @@ var Ambient = (function(){
   function rec(name){
     if(recs[name]) return recs[name];
     var p = recs[name] = fetchRec(name).then(function(ab){ return decode(ab, RATES[name] || 32000); }).then(function(b){
-      var loop = makeLoop(b, 30, REC_MAX, XF);
+      var loop = makeLoop(b, 30, REC_MAX, XF, EXACT[name]);
       if(recs[name] === p) ready[name] = loop;
       return loop;
     });
