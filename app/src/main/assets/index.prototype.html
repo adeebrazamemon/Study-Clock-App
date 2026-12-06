@@ -959,6 +959,15 @@
   @media (prefers-reduced-motion: no-preference){
     .page.on{animation:pageIn .22s ease-out}
     @keyframes pageIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+    /* Over a scene the page mustn't fade as a whole: while it's below full
+       opacity the browser can't blur the scene behind the glass cards in it, so
+       they showed the scene sharp until the fade ended. Instead the page only
+       slides, the glass is there (blurred) from the first frame, and what's on
+       the glass fades in (.entering is set by showPage just for the switch). */
+    body.scene:not(.fs) .page.on{animation-name:pageSlide}
+    @keyframes pageSlide{from{transform:translateY(6px)}to{transform:none}}
+    body.scene:not(.fs) .page.on.entering :is(.card,.ovpill,.footer) > *{animation:glassIn .22s ease-out}
+    @keyframes glassIn{from{opacity:0}to{opacity:1}}
     dialog[open]{animation:dlgIn .18s ease-out}
     @keyframes dlgIn{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:none}}
     button,.chip,.day,.task,.ovpill,.stat{transition:background-color .15s, border-color .15s, color .15s, transform .12s, box-shadow .15s}
@@ -1331,7 +1340,7 @@
     <!-- A quick, no-guessing way to confirm a sideloaded APK actually
          updated -- bump this alongside build.gradle's versionName. -->
     <div class="appinfo">
-      <p class="hint" id="appversion">App version 4.8.3</p>
+      <p class="hint" id="appversion">App version 4.8.4</p>
       <a class="linklike" id="dl-apk"
          href="https://github.com/adeebrazamemon/Study-Clock-App/releases/latest/download/app-debug.apk">Download the Android app (APK)</a>
     </div>
@@ -5369,7 +5378,7 @@ function initSync(){
         applyRemoteState(cd);
       }else{
         // First device ever to sign in to this account: seed the cloud here.
-        ref.set(syncPayload()).catch(function(){ note("Sync couldn't save just now -- it will retry."); });
+        ref.set(syncPayload()).catch(function(e){ note("Sync couldn't save (" + ((e && e.code) || "error") + "). Retrying."); pushSync(); });
       }
       pullPending = false;
       frStart();   // friends' leaderboard, once your settings are in
@@ -5692,28 +5701,58 @@ function applyRemoteState(d){
   if(pushAfterApply){ pushAfterApply = false; pushSync(); }
 }
 
+/* Pushes go one at a time: two of this device's own transactions in flight
+   together made each other retry and could both give up. A failed push really
+   is retried (every push writes the whole state, so nothing is lost meanwhile),
+   with growing gaps; most failures are a dropped connection (the app in the
+   background, a phone between networks) and clear on the next try, so the
+   note only shows if it keeps failing, or for errors a retry can't fix. */
+var pushBusy = false, pushAgain = false, pushFails = 0, pushRetryT = null;
 function pushSync(){
   if(!SYNC || !syncUser || applyingRemote || pullPending) return;
   if(pushTimer) clearTimeout(pushTimer);
-  pushTimer = setTimeout(function(){
-    // Re-check at fire time: a pull may have started during the debounce, and
-    // pushing then could race the import.
-    if(!syncUser || applyingRemote || pullPending) return;
-    var ref = fbDb.collection("users").doc(syncUser.uid);
-    // Read-modify-write in a transaction so the history we write is merged with
-    // whatever another device wrote in the meantime -- never a blind overwrite.
-    fbDb.runTransaction(function(tx){
-      return tx.get(ref).then(function(snap){
-        // Local state is left alone here: the merged doc comes back through
-        // onSnapshot and is merged in then (anything logged meanwhile is newer
-        // in this device's own record, so it survives that merge).
-        var cloud = snap.exists ? snap.data() : null;
-        stampChanges();
-        tx.set(ref, mergePayloadWithCloud(syncPayload(mergeRemoteInto(state.log, cloud)), cloud));
-      });
-    }).catch(function(){ note("Sync couldn't save just now -- it will retry."); });
-  }, 600);
+  pushTimer = setTimeout(pushNow, 600);
 }
+function pushNow(){
+  pushTimer = null;
+  // Re-check at fire time: a pull may have started during the debounce, and
+  // pushing then could race the import.
+  if(!syncUser || applyingRemote || pullPending) return;
+  if(pushBusy || navigator.onLine === false){ pushAgain = true; return; }   // after this one / when back online
+  pushBusy = true;
+  clearTimeout(pushRetryT);
+  var ref = fbDb.collection("users").doc(syncUser.uid);
+  // Read-modify-write in a transaction so the history we write is merged with
+  // whatever another device wrote in the meantime -- never a blind overwrite.
+  fbDb.runTransaction(function(tx){
+    return tx.get(ref).then(function(snap){
+      // Local state is left alone here: the merged doc comes back through
+      // onSnapshot and is merged in then (anything logged meanwhile is newer
+      // in this device's own record, so it survives that merge).
+      var cloud = snap.exists ? snap.data() : null;
+      stampChanges();
+      tx.set(ref, mergePayloadWithCloud(syncPayload(mergeRemoteInto(state.log, cloud)), cloud));
+    });
+  }).then(function(){
+    pushBusy = false;
+    if(pushFails){
+      pushFails = 0;
+      var sn = document.getElementById("savenote");
+      if(sn && /^Sync couldn't save/.test(sn.textContent)) note("");
+    }
+    if(pushAgain){ pushAgain = false; pushSync(); }
+  }, function(e){
+    pushBusy = false; pushAgain = false;
+    pushFails++;
+    var code = (e && e.code) || (e && e.name) || "error";
+    try{ console.warn("Sync push failed (" + code + ")", e); }catch(x){}
+    var stuck = /permission-denied|unauthenticated|invalid-argument|resource-exhausted|TypeError|RangeError/.test(code);
+    if(stuck || pushFails >= 3) note("Sync couldn't save (" + code + "). Retrying.");
+    pushRetryT = setTimeout(pushSync, Math.min(60000, 2000*Math.pow(2, pushFails - 1)));
+  });
+}
+window.addEventListener("online", function(){ if(pushAgain || pushFails){ pushAgain = false; pushSync(); } });
+document.addEventListener("visibilitychange", function(){ if(!document.hidden && pushFails) pushSync(); });
 
 function signIn(){
   if(!SYNC) return;
@@ -7520,6 +7559,12 @@ function showPage(name, skipFsGuard){
   ["overview","clock","tasks"].forEach(function(p){
     document.getElementById("page-"+p).classList.toggle("on", p === name);
   });
+  // Marks the switch, so over a scene what's on the glass fades in (see the CSS
+  // by pageSlide); cleared after, so later re-renders don't fade in again.
+  var pg = document.getElementById("page-"+name);
+  pg.classList.add("entering");
+  clearTimeout(pg._enterT);
+  pg._enterT = setTimeout(function(){ pg.classList.remove("entering"); }, 300);
   Array.prototype.forEach.call(document.querySelectorAll("#tabs button"), function(b){
     b.setAttribute("aria-selected", b.getAttribute("data-page") === name);
   });
