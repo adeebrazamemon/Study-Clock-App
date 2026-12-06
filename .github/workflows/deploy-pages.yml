@@ -38,7 +38,7 @@ jobs:
           cp app/src/main/assets/index.html _site/index.html
           # Firebase ships alongside the page (see the vendor/ scripts in index.html).
           cp -r app/src/main/assets/vendor _site/vendor
-          # The ambient recordings (CC0, see sounds/CREDITS.txt).
+          # The ambient recordings (sources in sounds/CREDITS.txt).
           cp -r app/src/main/assets/sounds _site/sounds
 
       - uses: actions/configure-pages@v5
