@@ -5747,13 +5747,9 @@ function renderSyncUI(){
   }
   if(syncUser){
     var name = syncUser.displayName || syncUser.email || "your account";
-    box.innerHTML = '<p>Signed in as <strong></strong></p><button id="sync-out">Sign out</button> <button id="sync-friends">Friends</button>';
+    box.innerHTML = '<p>Signed in as <strong></strong></p><button id="sync-out">Sign out</button>';
     box.querySelector("strong").textContent = name;
     document.getElementById("sync-out").addEventListener("click", signOutSync);
-    document.getElementById("sync-friends").addEventListener("click", function(){
-      var ds = document.getElementById("dlg-settings"); if(ds && ds.open) ds.close();
-      openFriends();
-    });
   }else{
     box.innerHTML = '<button class="primary" id="sync-in">Sign in with Google</button>';
     document.getElementById("sync-in").addEventListener("click", signIn);
