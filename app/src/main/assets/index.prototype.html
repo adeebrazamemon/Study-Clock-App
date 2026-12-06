@@ -143,6 +143,38 @@
   .card + .card{margin-top:18px}
   .card h2{font-size:13px;font-weight:600;margin:0 0 14px;color:var(--muted);letter-spacing:.02em;text-transform:uppercase}
   .card-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+  /* Friends: this week's leaderboard. */
+  #lbcard{container-type:inline-size}
+  .lbrow{display:grid;grid-template-columns:18px minmax(0,1fr) minmax(54px,36%) 58px;grid-template-areas:"rk nm bar v";
+    align-items:center;column-gap:10px;row-gap:5px;padding:6px 0;font-size:14px}
+  .lbrow .rk{grid-area:rk;color:var(--muted);font-variant-numeric:tabular-nums;text-align:right;font-size:13px}
+  .lbrow .nm{grid-area:nm;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .lbrow.me .nm{font-weight:600}
+  .lbrow .v{grid-area:v}
+  .lbrow .bar{grid-area:bar;height:8px;border-radius:4px;background:color-mix(in srgb,var(--ink) 9%,transparent);overflow:hidden}
+  /* In a narrow column the bar goes under the name. */
+  @container (max-width:300px){
+    .lbrow{grid-template-columns:18px minmax(0,1fr) auto;grid-template-areas:"rk nm v" ". bar bar"}
+    .lbrow .bar{height:5px}
+    .lbfoot{flex-direction:column;align-items:flex-start;gap:6px}
+  }
+  .lbrow .bar i{display:block;height:100%;border-radius:4px;background:color-mix(in srgb,var(--focus) 75%,transparent)}
+  .lbrow.me .bar i{background:var(--focus)}
+  .lbrow .v{font-variant-numeric:tabular-nums;color:var(--muted);font-size:13px;text-align:right}
+  .lbfoot{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:10px;font-size:12.5px;color:var(--muted)}
+  .lbintro{margin:0 0 12px}
+  .lbnote{margin:8px 0 0}
+  .lbactions{display:flex;gap:10px;flex-wrap:wrap}
+  #dlg-friends{width:min(420px,calc(100vw - 32px))}
+  .frh{font-size:13px;font-weight:600;margin:16px 0 8px;color:var(--ink)}
+  .frcode-row{display:flex;gap:10px;align-items:center;margin-bottom:8px}
+  .frcode-row input{flex:1;min-width:0;font:inherit;padding:9px 11px;border:1px solid var(--line);border-radius:6px;
+    background:var(--surface);color:var(--ink);letter-spacing:.06em;text-transform:uppercase}
+  .frcode-row input::placeholder{letter-spacing:0;text-transform:none;color:var(--muted)}
+  .frcode{flex:1;font:600 20px/1.2 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.12em;color:var(--ink)}
+  .frrow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid var(--line);font-size:14px}
+  .frrow .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .frfine{margin-top:14px}
   .card-head h2{margin:0}
   .linklike{
     background:none;border:none;padding:0;font:inherit;font-size:12.5px;cursor:pointer;
@@ -715,9 +747,17 @@
 
     /* Overview: stats column beside a full-height calendar. */
     #page-overview.on{
-      display:grid;grid-template-columns:220px 1fr;grid-template-rows:auto 1fr auto;
-      grid-template-areas:"cd cd" "stats cal" "foot foot";column-gap:24px;align-items:stretch;
+      display:grid;grid-template-columns:220px 1fr;grid-template-rows:auto 1fr auto auto;
+      grid-template-areas:"cd cd" "stats cal" "lb cal" "foot foot";column-gap:24px;align-items:stretch;
     }
+    #page-overview.on > #lbcard{grid-area:lb;margin-top:16px;min-height:0;overflow-y:auto}
+    #page-overview.on.has-lb{grid-template-rows:auto auto 1fr auto}
+    /* With friends beside them, the stats sit two by two so both fit the column. */
+    #page-overview.on.has-lb .statgrid{grid-template-columns:1fr 1fr;grid-template-rows:auto auto;gap:8px}
+    #page-overview.on.has-lb .stat{padding:10px 12px}
+    #page-overview.on.has-lb .stat .n{font-size:19px}
+    #page-overview.on.has-lb .stat .l{font-size:11.5px}
+    #page-overview.on.has-lb .stat .trend{display:none}
     #page-overview.on #ov-header{grid-area:cd;margin:0}
     #page-overview.on > #statcard{grid-area:stats;margin-top:0;min-height:0;display:flex;flex-direction:column}
     #page-overview.on #calcard{grid-area:cal;margin-top:0}
@@ -763,6 +803,7 @@
     #page-overview.on{display:flex;flex-direction:column;gap:16px}
     #page-overview.on #ov-header{margin:0}
     #page-overview.on > #statcard{flex:none;margin-top:0}
+    #page-overview.on > #lbcard{flex:none;margin-top:0;max-height:34dvh;overflow-y:auto}
     #page-overview.on .statgrid{grid-template-columns:repeat(4,minmax(0,1fr));gap:1px}
     #page-overview.on #calcard{flex:1;min-height:0;margin-top:0;display:flex;flex-direction:column}
     #page-overview.on .footer{flex:none}
@@ -1036,6 +1077,11 @@
       </div>
     </section>
 
+    <section class="card" id="lbcard" hidden>
+      <div class="card-head"><h2>This week with friends</h2><button type="button" class="linklike" id="lb-manage" hidden>Friends</button></div>
+      <div id="lb-body"></div>
+    </section>
+
     <section class="card" id="calcard">
       <div class="calhead">
         <button class="iconbtn" id="prev" aria-label="Previous month">&#8249;</button>
@@ -1299,6 +1345,14 @@
   </div>
 </dialog>
 
+<dialog id="dlg-friends">
+  <h2>Friends</h2>
+  <div id="fr-body"></div>
+  <div class="dialog-actions">
+    <button class="primary" id="fr-done">Done</button>
+  </div>
+</dialog>
+
 <dialog id="dlg-manual">
   <h2>Add time manually</h2>
   <p class="hint">For sessions you did away from the timer.</p>
@@ -1346,7 +1400,7 @@
      to show it at all) -- this works the same on every platform since
      it's just our own page content, nothing native involved. -->
 <dialog id="dlg-confirm">
-  <h2>Remove task?</h2>
+  <h2 id="confirm-title">Are you sure?</h2>
   <p class="hint" id="confirm-body"></p>
   <div class="dialog-actions">
     <button class="ghost" id="confirm-cancel">Cancel</button>
@@ -4963,7 +5017,8 @@ var state = {
             accent:"ocean", accentColor:"", darkTone:"default",
             showGoal:true, showCycle:true, countdownDate:"", calColor:"",
             scene:"none", sceneDrive:"goal", sceneStatic:false, sceneMotion:true, sceneClock:"minimal", lockBest:0, celebrate:true,
-            ambient:"off", ambientVol:50, ambientFocus:true},
+            ambient:"off", ambientVol:50, ambientFocus:true,
+            frOn:false, frName:"", frCode:"", frHide:false},
   categories:[],    // new users pick their own -- prompted before the first focus block
   activeCat:null,
   // Logged time lives in `log` (see the ledger section): per day, one record
@@ -5285,7 +5340,7 @@ function initSync(){
     syncUser = user;
     renderSyncUI();
     if(syncUnsub){ syncUnsub(); syncUnsub = null; }
-    if(!user){ pullPending = false; return; }
+    if(!user){ pullPending = false; frStop(); renderFriends(); renderFriendsDialog(); return; }
 
     // Import the cloud first; no local push is allowed until it lands.
     pullPending = true;
@@ -5307,6 +5362,7 @@ function initSync(){
         ref.set(syncPayload()).catch(function(){ note("Sync couldn't save just now -- it will retry."); });
       }
       pullPending = false;
+      frStart();   // friends' leaderboard, once your settings are in
       syncUnsub = ref.onSnapshot(function(snap){
         // Ignore the local echo of our own pending write; only react once
         // a change has actually round-tripped through the server (i.e. it
@@ -5681,9 +5737,13 @@ function renderSyncUI(){
   }
   if(syncUser){
     var name = syncUser.displayName || syncUser.email || "your account";
-    box.innerHTML = '<p>Signed in as <strong></strong></p><button id="sync-out">Sign out</button>';
+    box.innerHTML = '<p>Signed in as <strong></strong></p><button id="sync-out">Sign out</button> <button id="sync-friends">Friends</button>';
     box.querySelector("strong").textContent = name;
     document.getElementById("sync-out").addEventListener("click", signOutSync);
+    document.getElementById("sync-friends").addEventListener("click", function(){
+      var ds = document.getElementById("dlg-settings"); if(ds && ds.open) ds.close();
+      state.settings.frHide = false; save(true); renderFriends(); openFriends();
+    });
   }else{
     box.innerHTML = '<button class="primary" id="sync-in">Sign in with Google</button>';
     document.getElementById("sync-in").addEventListener("click", signIn);
@@ -7579,7 +7639,7 @@ function buildTaskRow(t){
     }
     if(logged > 0){
       confirmDialog("Remove \"" + t.text + "\"? Its " + fmtHM(logged) +
-        " stays in your category totals.", doDelete);
+        " stays in your category totals.", doDelete, {title:"Remove task?", ok:"Remove"});
     }else{
       doDelete();
     }
@@ -8055,6 +8115,7 @@ function renderAll(){
   applyTheme();
   renderClock(); renderModeButtons(); renderChips(); renderTaskChips(); renderTasks();
   renderStats(); renderCalendar(); renderBreakdown(); renderOverviewHeader();
+  renderFriends(); frPush();
 }
 
 // Consecutive days with something logged, ending today (or yesterday if today
@@ -8528,7 +8589,11 @@ var confirmCancelBtn = document.getElementById("confirm-cancel");
    The Remove button calls onYes directly, then closes; Cancel/Escape/
    backdrop just close with no pending callback left behind. */
 var pendingConfirmYes = null;
-function confirmDialog(bodyText, onYes){
+// o: {title, ok} -- the question as a heading, and the word on the button.
+function confirmDialog(bodyText, onYes, o){
+  o = o || {};
+  document.getElementById("confirm-title").textContent = o.title || "Are you sure?";
+  confirmOkBtn.textContent = o.ok || "OK";
   document.getElementById("confirm-body").textContent = bodyText;
   pendingConfirmYes = onYes;
   dlgConfirm.showModal();
@@ -8707,7 +8772,7 @@ function renderDayDevices(k){
       confirmDialog("Don't count the " + fmtHM(x.t) + " from " + x.name + " on this day?", function(){
         discountDevice(k, x.dev);
         afterDeviceEdit(k, "Removed " + fmtHM(x.t) + " from " + x.name + ".");
-      });
+      }, {title:"Don't count it?", ok:"Don't count"});
     });
     row.appendChild(b);
     box.appendChild(row);
@@ -8767,8 +8832,293 @@ document.getElementById("day-clear").addEventListener("click", function(){
     for(id in t) adjust(k, "tt", id, -t[id], true);
     save(true); dlgDay.close(); renderAll(); nativeSync();
     note("Day cleared.");
-  });
+  }, {title:"Clear this day?", ok:"Clear day"});
 });
+
+
+/* ---------- friends: who studied most this week ----------
+   Opt-in, and only between friends you add: one to one. Each of you shares
+   a small "board" -- your name and your total for this week (Monday to
+   Sunday, everything logged, as in your stats) -- that only people on your
+   own friends list can read. So if you add Sam and Alex, they each see you,
+   but not each other unless they add each other too. The database's rules
+   enforce that, not just this page:
+     invites/{code}             {owner, created}   a code you share; whoever
+                                                   has it can add you
+     boards/{uid}               {name, week, secs, updated}
+     boards/{uid}/friends/{fid} {code?, since}     fid may read uid's board
+   Adding a friend by their code writes both directions at once (your entry
+   in their list carries the code, which is the proof they invited you). */
+var FR_ALPHA = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";   // no 0/O or 1/I to mix up
+var FR_SITE = "https://adeebrazamemon.github.io/Study-Clock-App/";
+var frIds = [], frBoards = {}, frSubs = {}, frListUnsub = null, frError = "", frPushed = "", frPushT = 0;
+var frPending = "";   // a code from an invite link, waiting to be added
+function frOn(){ return !!(SYNC && fbDb && syncUser && state.settings.frOn); }
+function weekKey(d){ var m = new Date(d); m.setHours(0,0,0,0); m.setDate(m.getDate() - mondayIndex(m)); return key(m); }
+function weekSeconds(){
+  var m = parseKey(weekKey(new Date())), t = 0;
+  for(var i = 0; i < 7; i++){ var d = new Date(m); d.setDate(m.getDate() + i); t += daySeconds(key(d)); }
+  return Math.round(t);
+}
+function frDefaultName(){ return ((syncUser && syncUser.displayName) || "").trim().split(/\s+/)[0] || ""; }
+function frName(){ return (state.settings.frName || frDefaultName() || "Me").trim().slice(0, 24); }
+function frFmtCode(c){ return c ? c.slice(0, 4) + "-" + c.slice(4) : ""; }
+function frCleanCode(s){
+  // Accept a pasted link too (…?friend=CODE).
+  var m = String(s || "").match(/friend=([A-Za-z0-9-]+)/);
+  return (m ? m[1] : String(s || "")).toUpperCase().replace(/[^A-Z0-9]/g, "");
+}
+function boardRef(uid){ return fbDb.collection("boards").doc(uid); }
+function frServerTime(){ return firebase.firestore.FieldValue.serverTimestamp(); }
+function frFail(e){
+  frError = (e && e.code === "permission-denied") ? "setup" : "net";
+  renderFriends(); renderFriendsDialog();
+}
+
+// Publish this week's total (only when it changed by a minute or more).
+function frPush(now){
+  if(!frOn()) return;
+  var wk = weekKey(new Date()), secs = Math.min(604800, weekSeconds()), nm = frName();
+  var sig = wk + "|" + Math.floor(secs/60) + "|" + nm;
+  if(sig === frPushed) return;
+  clearTimeout(frPushT);
+  frPushT = setTimeout(function(){
+    if(!frOn()) return;
+    frPushed = sig;
+    boardRef(syncUser.uid).set({ name:nm, week:wk, secs:secs, updated:frServerTime() })
+      .then(function(){ if(frError){ frError = ""; renderFriends(); } }, function(e){ frPushed = ""; frFail(e); });
+  }, now ? 0 : 4000);
+}
+// Follow your friends list, and each friend's board, live.
+function frStart(){
+  frStop();
+  if(!frOn()) { renderFriends(); return; }
+  frListUnsub = boardRef(syncUser.uid).collection("friends").onSnapshot(function(snap){
+    frError = "";
+    var ids = snap.docs.map(function(d){ return d.id; }).slice(0, 50);
+    Object.keys(frSubs).forEach(function(id){ if(ids.indexOf(id) < 0){ frSubs[id](); delete frSubs[id]; delete frBoards[id]; } });
+    ids.forEach(function(id){
+      if(frSubs[id]) return;
+      frSubs[id] = boardRef(id).onSnapshot(function(s){
+        frBoards[id] = s.exists ? s.data() : null;
+        renderFriends(); renderFriendsDialog();
+      }, function(){ frBoards[id] = null; renderFriends(); renderFriendsDialog(); });
+    });
+    frIds = ids;
+    renderFriends(); renderFriendsDialog();
+  }, frFail);
+  frPush(true);
+  if(!state.settings.frCode) frNewCode().catch(function(){});
+}
+function frStop(){
+  if(frListUnsub){ frListUnsub(); frListUnsub = null; }
+  Object.keys(frSubs).forEach(function(id){ frSubs[id](); });
+  frSubs = {}; frBoards = {}; frIds = []; frPushed = "";
+}
+// A fresh invite code (the old one stops working).
+function frNewCode(tries){
+  var me = syncUser.uid, code = "", old = state.settings.frCode;
+  var rnd = new Uint32Array(8);
+  try{ crypto.getRandomValues(rnd); }catch(e){ for(var j = 0; j < 8; j++) rnd[j] = Math.floor(Math.random()*4294967296); }
+  for(var i = 0; i < 8; i++) code += FR_ALPHA[rnd[i] % FR_ALPHA.length];
+  return fbDb.collection("invites").doc(code).set({ owner:me, created:frServerTime() }).then(function(){
+    if(old && old !== code) fbDb.collection("invites").doc(old).delete().catch(function(){});
+    state.settings.frCode = code; save(true);
+    renderFriends(); renderFriendsDialog();
+    return code;
+  }, function(e){
+    // Taken by someone else (vanishingly rare): try another.
+    if(e && e.code === "permission-denied" && (tries || 0) < 2) return frNewCode((tries || 0) + 1);
+    frFail(e); throw e;
+  });
+}
+function frAdd(raw){
+  if(!frOn()) return;
+  var code = frCleanCode(raw), me = syncUser.uid;
+  if(code.length !== 8){ note("That code doesn't look right: it's 8 letters and numbers."); return; }
+  if(code === state.settings.frCode){ note("That's your own code."); return; }
+  fbDb.collection("invites").doc(code).get().then(function(s){
+    if(!s.exists){ note("No one has that code. Ask your friend for their current one."); return; }
+    var owner = s.data().owner;
+    if(owner === me){ note("That's your own code."); return; }
+    var b = fbDb.batch(), now = frServerTime();
+    b.set(boardRef(owner).collection("friends").doc(me), { code:code, since:now });
+    b.set(boardRef(me).collection("friends").doc(owner), { since:now });
+    return b.commit().then(function(){
+      note("Friend added.");
+      var inp = document.getElementById("fr-code-in"); if(inp) inp.value = "";
+    });
+  }).catch(function(e){ if(e && e.code === "permission-denied") note("Couldn't add that friend."); frFail(e); });
+}
+function frRemove(id){
+  var me = syncUser.uid, b = fbDb.batch();
+  b.delete(boardRef(me).collection("friends").doc(id));
+  b.delete(boardRef(id).collection("friends").doc(me));
+  b.commit().then(function(){ note("Removed."); }, frFail);
+}
+function frTurnOn(name){
+  state.settings.frName = String(name || "").trim().slice(0, 24) || frDefaultName() || "Me";
+  state.settings.frOn = true; state.settings.frHide = false;
+  save(true); frStart(); renderFriendsDialog();
+}
+function frTurnOff(){
+  // Your board goes (friends no longer see you); your friends list stays, so
+  // turning it back on picks up where you were.
+  if(syncUser && fbDb) boardRef(syncUser.uid).delete().catch(function(){});
+  state.settings.frOn = false; save(true);
+  frStop(); renderFriends(); renderFriendsDialog();
+}
+function frInviteText(){
+  var c = state.settings.frCode;
+  return "Add me as a friend on Study Clock and let's see who studies more this week. My code: " + frFmtCode(c) +
+    "\n" + FR_SITE + "?friend=" + c;
+}
+function copyText(t){
+  function fallback(){
+    var ta = document.createElement("textarea"); ta.value = t;
+    ta.style.cssText = "position:fixed;left:-9999px;opacity:0"; document.body.appendChild(ta); ta.select();
+    try{ document.execCommand("copy"); }catch(e){}
+    ta.remove();
+  }
+  try{ if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(t).catch(fallback); return; } }catch(e){}
+  fallback();
+}
+function frInvite(){
+  if(!state.settings.frCode) return;
+  var t = frInviteText();
+  if(navigator.share){ navigator.share({ title:"Study Clock", text:t }).catch(function(){}); return; }
+  copyText(t); note("Invite copied: send it to a friend.");
+}
+function openFriends(){
+  var d = document.getElementById("dlg-friends");
+  if(!d.open) d.showModal();
+  renderFriendsDialog();
+}
+
+/* The Overview card: you and your friends, most studied first. */
+function renderFriends(){
+  var card = document.getElementById("lbcard");
+  if(!card) return;
+  var s = state.settings;
+  var page = document.getElementById("page-overview");
+  if(!SYNC || (!s.frOn && s.frHide)){ card.hidden = true; page.classList.remove("has-lb"); return; }
+  card.hidden = false; page.classList.add("has-lb");
+  var body = document.getElementById("lb-body"), manage = document.getElementById("lb-manage");
+  manage.hidden = !frOn();
+  if(!frOn()){
+    body.innerHTML = '<p class="hint lbintro">See who studied most this week: just you and the friends you add.</p>' +
+      '<div class="lbactions"><button type="button" class="primary" id="lb-start">Add friends</button>' +
+      '<button type="button" class="ghost" id="lb-hide">Not now</button></div>';
+    document.getElementById("lb-start").addEventListener("click", openFriends);
+    document.getElementById("lb-hide").addEventListener("click", function(){ state.settings.frHide = true; save(true); renderFriends(); });
+    return;
+  }
+  var wk = weekKey(new Date()), rows = [{ name:frName(), secs:weekSeconds(), me:true }];
+  frIds.forEach(function(id){
+    var b = frBoards[id];
+    if(b === undefined || b === null) return;   // loading, or not sharing right now
+    rows.push({ name:String(b.name || "Friend").slice(0, 24), secs:b.week === wk ? Math.max(0, +b.secs || 0) : 0 });
+  });
+  rows.sort(function(a, b){ return b.secs - a.secs || (a.me ? -1 : b.me ? 1 : a.name.localeCompare(b.name)); });
+  var top = Math.max(60, rows[0].secs), html = "", rank = 0, prev = -1;
+  rows.forEach(function(r, i){
+    if(r.secs !== prev){ rank = i + 1; prev = r.secs; }
+    html += '<div class="lbrow' + (r.me ? ' me' : '') + '"><span class="rk">' + rank + '</span>' +
+      '<span class="nm">' + escapeHtml(r.name) + (r.me ? ' <span class="muted-tag">you</span>' : '') + '</span>' +
+      '<span class="bar"><i style="width:' + Math.max(2, Math.round(r.secs/top*100)) + '%"></i></span>' +
+      '<span class="v">' + fmtShort(r.secs) + '</span></div>';
+  });
+  var left = 7 - mondayIndex(new Date());
+  var foot = left <= 1 ? "Resets tonight at midnight" : "Resets Monday · " + left + " days left";
+  if(frError === "setup") html += '<p class="hint lbnote">Friends isn\'t set up on the server yet.</p>';
+  else if(rows.length === 1) html += '<p class="hint lbnote">No friends yet. Invite one and your totals appear side by side.</p>';
+  body.innerHTML = html + '<div class="lbfoot"><span>' + foot + '</span><button type="button" class="linklike" id="lb-invite">Invite a friend</button></div>';
+  document.getElementById("lb-invite").addEventListener("click", openFriends);
+}
+
+/* The Friends dialog: your name, your code, adding and removing friends. */
+function renderFriendsDialog(){
+  var box = document.getElementById("fr-body"), d = document.getElementById("dlg-friends");
+  if(!box || !d || !d.open) return;
+  // A live update mustn't lose what you're typing: keep the fields' text and focus.
+  var keep = {}, act = document.activeElement, actId = act && box.contains(act) ? act.id : "";
+  ["fr-name", "fr-code-in"].forEach(function(id){ var e = document.getElementById(id); if(e) keep[id] = e.value; });
+  var s = state.settings;
+  if(!SYNC){ box.innerHTML = '<p class="hint">Friends needs an internet connection.</p>'; return; }
+  if(!syncUser){
+    box.innerHTML = '<p class="hint">Sign in to add friends. It\'s the same account that keeps your study in sync between devices.</p>' +
+      '<button type="button" class="primary" id="fr-signin">Sign in with Google</button>';
+    document.getElementById("fr-signin").addEventListener("click", signIn);
+    return;
+  }
+  if(!s.frOn){
+    box.innerHTML = '<div class="field"><label for="fr-name">Your name</label><input type="text" id="fr-name" maxlength="24" autocomplete="nickname"></div>' +
+      '<p class="hint">Friends you add see this name and how long you studied this week. Nothing else: not your categories, tasks or days. ' +
+      'You only see the friends you add, and they don\'t see each other.</p>' +
+      '<button type="button" class="primary" id="fr-on">Turn on</button>';
+    var nm = document.getElementById("fr-name"); nm.value = keep["fr-name"] != null ? keep["fr-name"] : (s.frName || frDefaultName());
+    document.getElementById("fr-on").addEventListener("click", function(){ frTurnOn(nm.value); });
+    return;
+  }
+  var friends = frIds.map(function(id){
+    var b = frBoards[id];
+    return { id:id, name:b ? String(b.name || "Friend") : b === null ? "Not sharing right now" : "…" };
+  });
+  var list = friends.length ? friends.map(function(f){
+    return '<div class="frrow"><span class="nm">' + escapeHtml(f.name) + '</span><button type="button" class="linklike" data-rm="' + f.id + '">Remove</button></div>';
+  }).join("") : '<p class="hint">None yet.</p>';
+  box.innerHTML =
+    '<div class="field"><label for="fr-name">Your name</label><input type="text" id="fr-name" maxlength="24" autocomplete="nickname"></div>' +
+    '<h3 class="frh">Your invite code</h3>' +
+    '<div class="frcode-row"><span class="frcode">' + (s.frCode ? frFmtCode(s.frCode) : "…") + '</span>' +
+      '<button type="button" class="primary" id="fr-share">' + (navigator.share ? "Share" : "Copy invite") + '</button></div>' +
+    '<p class="hint">Anyone with this code can add you. <button type="button" class="linklike" id="fr-newcode">Get a new code</button> to stop the old one working.</p>' +
+    '<h3 class="frh">Add a friend</h3>' +
+    '<div class="frcode-row"><input type="text" id="fr-code-in" placeholder="Their code" maxlength="60" autocapitalize="characters" autocomplete="off" spellcheck="false">' +
+      '<button type="button" class="ghost" id="fr-add">Add</button></div>' +
+    '<h3 class="frh">Friends</h3>' + list +
+    (frError === "setup" ? '<p class="hint">Friends isn\'t set up on the server yet.</p>' : frError === "net" ? '<p class="hint">Couldn\'t reach the server just now.</p>' : '') +
+    '<p class="hint frfine">Only friends you add see your name and this week\'s total. <button type="button" class="linklike" id="fr-off">Stop sharing</button></p>';
+  var nm2 = document.getElementById("fr-name"); nm2.value = keep["fr-name"] != null ? keep["fr-name"] : (s.frName || frName());
+  nm2.addEventListener("change", function(){
+    var v = nm2.value.trim().slice(0, 24); if(!v) return;
+    s.frName = v; save(true); frPush(true); renderFriends();
+  });
+  var ci = document.getElementById("fr-code-in");
+  if(keep["fr-code-in"]) ci.value = keep["fr-code-in"];
+  if(frPending){ ci.value = frFmtCode(frPending); frPending = ""; }
+  if(actId && document.getElementById(actId)){ var ae = document.getElementById(actId); ae.focus(); if(ae.setSelectionRange && ae.value) try{ ae.setSelectionRange(ae.value.length, ae.value.length); }catch(e){} }
+  document.getElementById("fr-share").addEventListener("click", frInvite);
+  document.getElementById("fr-newcode").addEventListener("click", function(){
+    confirmDialog("Your current code will stop working. Friends you've already added stay.", function(){ frNewCode().then(function(){ note("New code ready."); }, function(){}); }, {title:"Get a new code?", ok:"New code"});
+  });
+  document.getElementById("fr-add").addEventListener("click", function(){ frAdd(ci.value); });
+  ci.addEventListener("keydown", function(e){ if(e.key === "Enter"){ e.preventDefault(); frAdd(ci.value); } });
+  document.getElementById("fr-off").addEventListener("click", function(){
+    confirmDialog("Your friends won't see you until you turn it back on.", frTurnOff, {title:"Stop sharing?", ok:"Stop sharing"});
+  });
+  Array.prototype.forEach.call(box.querySelectorAll("[data-rm]"), function(b){
+    b.addEventListener("click", function(){
+      var id = b.getAttribute("data-rm"), f = friends.filter(function(x){ return x.id === id; })[0];
+      confirmDialog("You'll stop seeing each other's weeks.", function(){ frRemove(id); }, {title:"Remove " + (f ? f.name : "this friend") + "?", ok:"Remove"});
+    });
+  });
+}
+document.getElementById("fr-done").addEventListener("click", function(){ document.getElementById("dlg-friends").close(); });
+document.getElementById("lb-manage").addEventListener("click", openFriends);
+// An invite link (…?friend=CODE): open Friends with the code ready to add.
+(function(){
+  var m = /[?&]friend=([A-Za-z0-9-]+)/.exec(location.search);
+  if(!m) return;
+  frPending = frCleanCode(m[1]);
+  try{ history.replaceState(null, "", location.pathname + location.hash); }catch(e){}
+  setTimeout(openFriends, 400);
+})();
+// Keep your total current while you study (at most one write a minute).
+setInterval(function(){ frPush(); renderFriends(); }, 60000);
+// Local dev server only: drive Friends against a stand-in database, to check
+// its screens without touching a real account.
+if(DEV_PREVIEW) window.__friendsTest = function(db, user){ fbDb = db; syncUser = user; frStart(); renderAll(); };
 
 /* ---------- wiring ---------- */
 document.getElementById("startstop").addEventListener("click", startStop);

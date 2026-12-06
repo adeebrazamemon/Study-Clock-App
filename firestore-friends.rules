@@ -1,0 +1,47 @@
+// Firestore rules for the friends' weekly leaderboard.
+//
+// Paste these two blocks into your project's rules (Firebase console ->
+// Firestore Database -> Rules), INSIDE the existing
+//     match /databases/{database}/documents { ... }
+// next to the rule that already protects users/{uid}. Keep that rule as it is.
+//
+// What they guarantee:
+// - Your board (name + this week's total) can be read only by you and by the
+//   people on YOUR friends list. Friends of your friends can't read it.
+// - Nobody can list the invite codes; you can only look one up if you have it.
+// - Someone can add themselves to your friends list only with an invite code
+//   you made (that code is the proof). Either of you can end a friendship.
+// - A board holds only a name (24 characters at most), a week and a total
+//   (at most a week's worth of seconds).
+
+    match /invites/{code} {
+      allow get: if request.auth != null;
+      allow list: if false;
+      allow create: if request.auth != null
+        && request.resource.data.owner == request.auth.uid
+        && request.resource.data.keys().hasOnly(['owner', 'created']);
+      allow delete: if request.auth != null && resource.data.owner == request.auth.uid;
+    }
+
+    match /boards/{uid} {
+      allow read: if request.auth != null && (request.auth.uid == uid
+        || exists(/databases/$(database)/documents/boards/$(uid)/friends/$(request.auth.uid)));
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['name', 'week', 'secs', 'updated'])
+        && request.resource.data.name is string && request.resource.data.name.size() <= 24
+        && request.resource.data.week is string && request.resource.data.week.size() <= 10
+        && request.resource.data.secs is number && request.resource.data.secs >= 0
+        && request.resource.data.secs <= 604800;
+      allow delete: if request.auth != null && request.auth.uid == uid;
+
+      match /friends/{fid} {
+        allow read: if request.auth != null && request.auth.uid == uid;
+        allow create, update: if request.auth != null
+          && request.resource.data.keys().hasOnly(['code', 'since'])
+          && (request.auth.uid == uid
+              || (request.auth.uid == fid
+                  && request.resource.data.code is string
+                  && get(/databases/$(database)/documents/invites/$(request.resource.data.code)).data.owner == uid));
+        allow delete: if request.auth != null && (request.auth.uid == uid || request.auth.uid == fid);
+      }
+    }
