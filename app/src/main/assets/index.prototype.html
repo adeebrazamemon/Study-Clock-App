@@ -162,7 +162,6 @@
   .lbrow.me .bar i{background:var(--focus)}
   .lbrow .v{font-variant-numeric:tabular-nums;color:var(--muted);font-size:13px;text-align:right}
   .lbfoot{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:10px;font-size:12.5px;color:var(--muted)}
-  .lbintro{margin:0 0 12px}
   .lbnote{margin:8px 0 0}
   .lbactions{display:flex;gap:10px;flex-wrap:wrap}
   #dlg-friends{width:min(420px,calc(100vw - 32px))}
@@ -1036,7 +1035,7 @@
   /* Scene picker (Settings > Scenes). */
   /* Three to a row, top to bottom, so every scene is in view at once.
      (The padding leaves room for the chosen one's outline.) */
-  .scenegrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 10px;margin:-6px -6px 6px;padding:6px 6px 8px}
+  .scenegrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 10px;margin:-6px -6px 12px;padding:6px 6px 8px}
   .scenecard{display:flex;flex-direction:column;gap:6px;padding:0;background:none;border:none;font:inherit;color:var(--ink);cursor:pointer;text-align:left}
   .scthumb{display:block;position:relative;aspect-ratio:16/10;border-radius:10px;overflow:hidden;border:1px solid var(--line);
     background:linear-gradient(160deg,var(--bg),var(--surface))}
@@ -1046,7 +1045,6 @@
   .scenecard[aria-pressed="true"] .nm{color:var(--focus-text);font-weight:600}
   .scenecard:focus-visible{outline:none}
   .scenecard:focus-visible .scthumb{outline:2.5px solid var(--ink);outline-offset:2px}
-  .scene-blurb{color:var(--muted);font-size:13px;margin:0 0 12px;min-height:3em}
   .field-col input[type=range]{width:100%;accent-color:var(--focus)}
 
   /* Daily goal reached: a small card and a burst of confetti (see celebrateGoal). */
@@ -1236,7 +1234,7 @@
     <div class="field"><label for="in-focus">Focus length (minutes)</label><input type="number" id="in-focus" min="1" max="180"></div>
     <div class="field"><label for="in-short">Short break (minutes)</label><input type="number" id="in-short" min="1" max="60"></div>
     <div class="field"><label for="in-long">Long break (minutes)</label><input type="number" id="in-long" min="1" max="120"></div>
-    <div class="field"><label for="in-cycles">Focus sessions before a long break</label><input type="number" id="in-cycles" min="1" max="12"></div>
+    <div class="field"><label for="in-cycles">Sessions before a long break</label><input type="number" id="in-cycles" min="1" max="12"></div>
     <div class="field"><label for="in-goal">Daily target (hours)</label><input type="number" id="in-goal" min="1" max="16" step="0.5"></div>
     <div class="field"><label for="in-cd-date">Count down to a date</label>
       <span class="cd-daterow">
@@ -1247,9 +1245,9 @@
         <button type="button" class="linklike" id="cd-clear">Clear</button>
       </span>
     </div>
-    <div class="field"><label for="in-auto">Start the next block automatically</label><input type="checkbox" id="in-auto"></div>
+    <div class="field"><label for="in-auto">Auto-start next block</label><input type="checkbox" id="in-auto"></div>
     <div class="field"><label for="in-sound">Chime when a block ends</label><input type="checkbox" id="in-sound"></div>
-    <div class="field"><label for="in-celebrate">Celebrate reaching my daily target</label><input type="checkbox" id="in-celebrate"></div>
+    <div class="field"><label for="in-celebrate">Celebrate daily target</label><input type="checkbox" id="in-celebrate"></div>
     <div class="field"><label for="in-ambient">Ambient sound</label>
       <select id="in-ambient">
         <option value="off">Off</option>
@@ -1311,7 +1309,6 @@
 
   <div class="dpane" id="pane-scene">
     <div class="scenegrid" id="scenegrid" role="group" aria-label="Scene"></div>
-    <p class="scene-blurb" id="scene-blurb"></p>
     <div class="field" id="f-scene-static"><label for="in-scene-static">Scene</label>
       <select id="in-scene-static"><option value="dynamic">Dynamic</option><option value="static">Static</option></select>
     </div>
@@ -1321,9 +1318,9 @@
     <div class="field" id="f-scene-clock"><label for="in-scene-clock">Full-screen clock</label>
       <select id="in-scene-clock"><option value="minimal">Minimal card</option><option value="regular">Regular clock</option></select>
     </div>
-    <div class="field"><label for="in-scene-motion">Movement</label><input type="checkbox" id="in-scene-motion"></div>
+    <div class="field" id="f-scene-motion"><label for="in-scene-motion">Movement</label><input type="checkbox" id="in-scene-motion"></div>
     <div class="field"><label for="in-blur">Frosted glass <span class="hint">(this device)</span></label>
-      <select id="in-blur"><option value="auto">Auto (off on phones)</option><option value="on">On</option><option value="off">Off</option></select>
+      <select id="in-blur"><option value="auto">Auto</option><option value="on">On</option><option value="off">Off</option></select>
     </div>
     <div class="field-col" id="f-scene-preview"><label for="in-scene-preview">Preview the day <span class="hint" id="scene-preview-val"></span></label>
       <input type="range" id="in-scene-preview" min="0" max="1000" value="0">
@@ -1350,7 +1347,6 @@
 <dialog id="dlg-cats">
   <h2>Categories</h2>
   <p class="cat-ask" id="cat-ask" hidden></p>
-  <p class="hint">Removing a category keeps its logged hours in your history.</p>
   <div id="catlist"></div>
   <div class="field" style="margin-top:14px">
     <label for="newcat">New category</label>
@@ -1372,7 +1368,6 @@
 
 <dialog id="dlg-manual">
   <h2>Add time manually</h2>
-  <p class="hint">For sessions you did away from the timer.</p>
   <div class="field"><label for="man-date">Date</label>
     <span class="datewrap">
       <span class="datetext" id="man-datetext">--</span>
@@ -1401,7 +1396,6 @@
 
 <dialog id="dlg-day">
   <h2 id="day-title">Edit day</h2>
-  <p class="hint">Set the exact time logged for each category on this day.</p>
   <div id="day-rows"></div>
   <div id="day-devices"></div>
   <div class="dialog-actions">
@@ -5891,9 +5885,9 @@ var catPending = null;
 function needCategory(why, then){
   if(state.categories.some(function(c){ return !c.archived; })) return false;
   var msg = {
-    start:"Add a category first, so your study time has somewhere to go. Once it's here, your timer starts.",
-    task:"Add a category first, so your to-dos have a home. Your to-do will be added right after.",
-    manual:"Add a category first, then you can log time to it."
+    start:"Add a category first. The timer starts after.",
+    task:"Add a category first. Your to-do is added after.",
+    manual:"Add a category first."
   }[why];
   var ask = document.getElementById("cat-ask");
   ask.textContent = msg; ask.hidden = false;
@@ -6572,7 +6566,6 @@ function renderSceneGallery(){
       var th = document.createElement("span"); th.className = "scthumb" + (it.id === "none" ? " plain" : "");
       var nm = document.createElement("span"); nm.className = "nm"; nm.textContent = it.name;
       b.appendChild(th); b.appendChild(nm); grid.appendChild(b);
-      b._blurb = it.blurb;
       b.addEventListener("click", function(){
         state.settings.scene = it.id;
         save(true); applyTheme(); renderSceneGallery();
@@ -6583,25 +6576,24 @@ function renderSceneGallery(){
       }
     });
   }
-  var cur = state.settings.scene || "none", blurb = "";
+  var cur = state.settings.scene || "none";
   Array.prototype.forEach.call(grid.querySelectorAll(".scenecard"), function(b){
-    var on = b.getAttribute("data-scene") === cur;
-    b.setAttribute("aria-pressed", on);
-    if(on) blurb = b._blurb;
+    b.setAttribute("aria-pressed", b.getAttribute("data-scene") === cur);
   });
-  document.getElementById("scene-blurb").textContent = blurb;
-  var has = cur !== "none";
-  // Rows that don't apply stay in place, invisible ("off"), so the window doesn't resize.
+  var has = cur !== "none", live = has && scenesReady();
+  // Rows that don't apply stay in place, greyed out and locked, so there's no
+  // gap and the window doesn't resize (e.g. everything scene-only on None).
+  function lock(fid, inid, off){
+    document.getElementById(fid).classList.toggle("dis", off);
+    document.getElementById(inid).disabled = off;
+  }
   var stat = state.settings.sceneStatic === true || state.settings.sceneDrive === "still";
-  document.getElementById("f-scene-static").classList.toggle("off", !(has && scenesReady()));
+  lock("f-scene-static", "in-scene-static", !live);
   document.getElementById("in-scene-static").value = stat ? "static" : "dynamic";
   // A dynamic scene moves with your goal, or (Valley only) with the time of
-  // day; other scenes only follow the goal, so the choice isn't shown there.
-  var timeOk = has && scenesReady() && Scenes.supportsTime(cur);
-  // Shown greyed out (not hidden) when it doesn't apply, so there's no gap.
-  document.getElementById("f-scene-drive").classList.toggle("off", !(has && scenesReady()));
-  document.getElementById("f-scene-drive").classList.toggle("dis", !timeOk || stat);
-  document.getElementById("in-scene-drive").disabled = !timeOk || stat;
+  // day; on the others the choice is locked to the goal.
+  var timeOk = live && Scenes.supportsTime(cur);
+  lock("f-scene-drive", "in-scene-drive", !timeOk || stat);
   document.getElementById("f-scene-preview").hidden = !DEV_PREVIEW;   // dev-only: never takes space in the app
   document.getElementById("f-scene-preview").classList.toggle("off", !has);
   var drive = state.settings.sceneDrive || "goal";
@@ -6609,7 +6601,8 @@ function renderSceneGallery(){
   document.getElementById("in-scene-motion").checked = state.settings.sceneMotion !== false;
   document.getElementById("in-blur").value = blurPref();
   document.getElementById("in-scene-clock").value = state.settings.sceneClock === "regular" ? "regular" : "minimal";
-  document.getElementById("f-scene-clock").classList.toggle("off", !has);
+  lock("f-scene-clock", "in-scene-clock", !has);
+  lock("f-scene-motion", "in-scene-motion", !has);
   var pv = document.getElementById("in-scene-preview");
   if(scenePreview === null) pv.value = Math.round((sceneShown || 0)*1000);
   document.getElementById("scene-preview-val").textContent = Math.round(pv.value/10) + "%";
@@ -7863,7 +7856,7 @@ function renderTasks(){
   var carriedList = open.filter(function(t){ return t.lastTouch !== today; });
 
   if(!open.length && !done.length){
-    note2.textContent = "No tasks yet. Add one and it stays until you tick it off.";
+    note2.textContent = "No tasks yet.";
     return;
   }
 
@@ -8782,7 +8775,7 @@ function renderDayDevices(k){
   var h = document.createElement("p");
   h.className = "hint";
   h.style.margin = "14px 0 6px";
-  h.textContent = "Logged by device. If one session was counted on two devices, don't count one of them.";
+  h.textContent = "By device";
   box.appendChild(h);
   rows.sort(function(a, b){ return b.t - a.t; }).forEach(function(x){
     var off = !!excluded[x.dev];
@@ -9050,8 +9043,7 @@ function renderFriends(){
   var body = document.getElementById("lb-body"), manage = document.getElementById("lb-manage");
   manage.hidden = !frOn();
   if(!frOn()){
-    body.innerHTML = '<p class="hint lbintro">See who studied most this week: just you and the friends you add.</p>' +
-      '<div class="lbactions"><button type="button" class="primary" id="lb-start">Add friends</button>' +
+    body.innerHTML = '<div class="lbactions"><button type="button" class="primary" id="lb-start">Add friends</button>' +
       '<button type="button" class="ghost" id="lb-hide">Not now</button></div>';
     document.getElementById("lb-start").addEventListener("click", openFriends);
     document.getElementById("lb-hide").addEventListener("click", function(){ state.settings.frHide = true; save(true); renderFriends(); });
@@ -9075,7 +9067,6 @@ function renderFriends(){
   var left = 7 - mondayIndex(new Date());
   var foot = left <= 1 ? "Resets tonight at midnight" : "Resets Monday · " + left + " days left";
   if(frError === "setup") html += '<p class="hint lbnote">Friends isn\'t set up on the server yet.</p>';
-  else if(rows.length === 1) html += '<p class="hint lbnote">No friends yet. Invite one and your totals appear side by side.</p>';
   body.innerHTML = html + '<div class="lbfoot"><span>' + foot + '</span><button type="button" class="linklike" id="lb-invite">Invite a friend</button></div>';
   document.getElementById("lb-invite").addEventListener("click", openFriends);
 }
@@ -9090,15 +9081,14 @@ function renderFriendsDialog(){
   var s = state.settings;
   if(!SYNC){ box.innerHTML = '<p class="hint">Friends needs an internet connection.</p>'; return; }
   if(!syncUser){
-    box.innerHTML = '<p class="hint">Sign in to add friends. It\'s the same account that keeps your study in sync between devices.</p>' +
+    box.innerHTML = '<p class="hint">Sign in to add friends.</p>' +
       '<button type="button" class="primary" id="fr-signin">Sign in with Google</button>';
     document.getElementById("fr-signin").addEventListener("click", signIn);
     return;
   }
   if(!s.frOn){
     box.innerHTML = '<div class="field"><label for="fr-name">Your name</label><input type="text" id="fr-name" maxlength="24" autocomplete="nickname"></div>' +
-      '<p class="hint">Friends you add see this name and how long you studied this week. Nothing else: not your categories, tasks or days. ' +
-      'You only see the friends you add, and they don\'t see each other.</p>' +
+      '<p class="hint">Friends see your name and weekly hours.</p>' +
       '<button type="button" class="primary" id="fr-on">Turn on</button>';
     var nm = document.getElementById("fr-name"); nm.value = keep["fr-name"] != null ? keep["fr-name"] : (s.frName || frDefaultName());
     document.getElementById("fr-on").addEventListener("click", function(){ frTurnOn(nm.value); });
@@ -9106,7 +9096,7 @@ function renderFriendsDialog(){
   }
   var friends = frIds.map(function(id){
     var b = frBoards[id];
-    return { id:id, name:b ? String(b.name || "Friend") : b === null ? "Not sharing right now" : "…" };
+    return { id:id, name:b ? String(b.name || "Friend") : b === null ? "Not sharing" : "…" };
   });
   var list = friends.length ? friends.map(function(f){
     return '<div class="frrow"><span class="nm">' + escapeHtml(f.name) + '</span><button type="button" class="linklike" data-rm="' + f.id + '">Remove</button></div>';
@@ -9116,13 +9106,13 @@ function renderFriendsDialog(){
     '<h3 class="frh">Your invite code</h3>' +
     '<div class="frcode-row"><span class="frcode">' + (s.frCode ? frFmtCode(s.frCode) : "…") + '</span>' +
       '<button type="button" class="primary" id="fr-share">' + (navigator.share ? "Share" : "Copy invite") + '</button></div>' +
-    '<p class="hint">Anyone with this code can add you. <button type="button" class="linklike" id="fr-newcode">Get a new code</button> to stop the old one working.</p>' +
+    '<p class="hint"><button type="button" class="linklike" id="fr-newcode">Get a new code</button></p>' +
     '<h3 class="frh">Add a friend</h3>' +
     '<div class="frcode-row"><input type="text" id="fr-code-in" placeholder="Their code" maxlength="60" autocapitalize="characters" autocomplete="off" spellcheck="false">' +
       '<button type="button" class="ghost" id="fr-add">Add</button></div>' +
     '<h3 class="frh">Friends</h3>' + list +
     (frError === "setup" ? '<p class="hint">Friends isn\'t set up on the server yet.</p>' : frError === "net" ? '<p class="hint">Couldn\'t reach the server just now.</p>' : '') +
-    '<p class="hint frfine">Only friends you add see your name and this week\'s total. <button type="button" class="linklike" id="fr-off">Stop sharing</button></p>';
+    '<p class="hint frfine"><button type="button" class="linklike" id="fr-off">Stop sharing</button></p>';
   var nm2 = document.getElementById("fr-name"); nm2.value = keep["fr-name"] != null ? keep["fr-name"] : (s.frName || frName());
   nm2.addEventListener("change", function(){
     var v = nm2.value.trim().slice(0, 24); if(!v) return;
