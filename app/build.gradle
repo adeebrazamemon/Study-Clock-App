@@ -16,8 +16,8 @@ android {
         applicationId "app.studyclock"
         minSdk 24
         targetSdk 35
-        versionCode 50
-        versionName "4.8.1"
+        versionCode 51
+        versionName "4.8.2"
     }
 
     signingConfigs {
