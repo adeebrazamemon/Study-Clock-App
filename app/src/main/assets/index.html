@@ -374,7 +374,7 @@
     padding:5px 14px;border-radius:999px;border:1px solid var(--line);background:var(--surface);
     box-shadow:0 2px 6px -2px rgba(0,0,0,.3);transition:transform .15s, box-shadow .15s}
   .calhead .month:hover{transform:translateY(-1px);box-shadow:0 4px 10px -3px rgba(0,0,0,.35)}
-  .dow{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-bottom:4px}
+  .dow{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-bottom:8px}
   .dow span{text-align:center;font-size:12px;color:var(--muted)}
   .grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
   .day{
@@ -769,7 +769,7 @@
     }
     #page-overview.on > #lbcard{grid-area:lb;margin-top:16px;min-height:0;overflow-y:auto}
     #page-overview.on.has-lb{grid-template-rows:auto auto 1fr auto}
-    #page-overview.on #ov-header{grid-area:cd;margin:0}
+    #page-overview.on #ov-header{grid-area:cd;margin:0 0 16px}
     #page-overview.on > #statcard{grid-area:stats;margin-top:0;min-height:0;display:flex;flex-direction:column}
     #page-overview.on #calcard{grid-area:cal;margin-top:0}
     #page-overview.on .footer{grid-area:foot}
@@ -780,9 +780,13 @@
       grid-template-rows:auto auto 1fr;column-gap:24px;align-items:stretch;min-height:0;
     }
     #calcard .calhead{grid-area:head}
-    #calcard .dow{grid-area:dow}
-    #calcard .grid{grid-area:grid;min-height:0;grid-auto-rows:1fr}
+    /* Big tiles here: wider gaps, a clear space under the weekday names, and
+       today lifts by a few pixels rather than 8% (which on a tile this size
+       ran into the weekday name above and the days either side). */
+    #calcard .dow{grid-area:dow;gap:8px;margin-bottom:14px}
+    #calcard .grid{grid-area:grid;min-height:0;grid-auto-rows:1fr;gap:8px}
     #calcard .day{aspect-ratio:auto}
+    #calcard .day.today,#calcard .day.today:not(.blank):hover{transform:translateY(-3px) scale(1.03)}
     #calcard .breakdown{grid-area:bd;margin-top:0;border-top:none;padding-top:0;min-height:0;display:flex;flex-direction:column;justify-content:center}
   }
 
@@ -818,8 +822,10 @@
     #page-overview.on .statgrid{grid-template-columns:repeat(4,minmax(0,1fr));gap:1px}
     #page-overview.on #calcard{flex:1;min-height:0;margin-top:0;display:flex;flex-direction:column}
     #page-overview.on .footer{flex:none}
-    #calcard .grid{grid-template-columns:repeat(7,1fr);grid-auto-rows:1fr;flex:1;min-height:0}
+    #calcard .grid{grid-template-columns:repeat(7,1fr);grid-auto-rows:1fr;flex:1;min-height:0;gap:8px}
+    #calcard .dow{gap:8px;margin-bottom:14px}
     #calcard .day{aspect-ratio:auto}
+    #calcard .day.today,#calcard .day.today:not(.blank):hover{transform:translateY(-3px) scale(1.03)}
     #calcard .breakdown{margin-top:14px;flex:none}
   }
 
