@@ -8930,18 +8930,29 @@ function frStart(){
     frError = "";
     var ids = snap.docs.map(function(d){ return d.id; }).slice(0, 50);
     Object.keys(frSubs).forEach(function(id){ if(ids.indexOf(id) < 0){ frSubs[id](); delete frSubs[id]; delete frBoards[id]; } });
-    ids.forEach(function(id){
-      if(frSubs[id]) return;
-      frSubs[id] = boardRef(id).onSnapshot(function(s){
-        frBoards[id] = s.exists ? s.data() : null;
-        renderFriends(); renderFriendsDialog();
-      }, function(){ frBoards[id] = null; renderFriends(); renderFriendsDialog(); });
-    });
+    ids.forEach(function(id){ if(!frSubs[id]) frWatch(id, 0); });
     frIds = ids;
     renderFriends(); renderFriendsDialog();
   }, frFail);
   frPush(true);
   if(!state.settings.frCode) frNewCode().catch(function(){});
+}
+// Follow one friend's board. A refused read is tried again: right after you
+// add someone, the new friendship shows here before the server has saved it,
+// so the server can refuse the first look at their board, and a refused
+// listener stays dead. Only if it's still refused after a few tries (~10 s)
+// do they count as not sharing; it keeps trying, more slowly, after that.
+function frWatch(id, tries){
+  frSubs[id] = boardRef(id).onSnapshot(function(s){
+    tries = 0;
+    frBoards[id] = s.exists ? s.data() : null;
+    renderFriends(); renderFriendsDialog();
+  }, function(){
+    var t, cancel = function(){ clearTimeout(t); };
+    frSubs[id] = cancel;
+    t = setTimeout(function(){ if(frSubs[id] === cancel) frWatch(id, tries + 1); }, Math.min(60000, 1500*Math.pow(2, tries)));
+    if(tries >= 3 && frBoards[id] !== null){ frBoards[id] = null; renderFriends(); renderFriendsDialog(); }
+  });
 }
 function frStop(){
   if(frListUnsub){ frListUnsub(); frListUnsub = null; }
@@ -9124,6 +9135,21 @@ function renderFriendsDialog(){
   document.getElementById("fr-share").addEventListener("click", frInvite);
   document.getElementById("fr-newcode").addEventListener("click", function(){
     confirmDialog("Your current code will stop working. Friends you've already added stay.", function(){ frNewCode().then(function(){ note("New code ready."); }, function(){}); }, {title:"Get a new code?", ok:"New code"});
+  });
+  // Codes read ABCD-EFGH: the dash puts itself in as you type (and isn't
+  // forced back when you delete it), letters go upper case, and a pasted
+  // invite (message or link) is cut down to just its code.
+  ci.addEventListener("input", function(e){
+    var v = ci.value, del = !!(e.inputType && e.inputType.indexOf("delete") === 0);
+    var pasted = /friend=([A-Za-z0-9-]+)/.exec(v) || (v.length > 9 && /\b([A-Za-z0-9]{4}-?[A-Za-z0-9]{4})\b(?![\s\S]*\b[A-Za-z0-9]{4}-?[A-Za-z0-9]{4}\b)/.exec(v));
+    var pos = ci.selectionStart == null ? v.length : ci.selectionStart;
+    var before = (pasted ? "" : v.slice(0, pos)).toUpperCase().replace(/[^A-Z0-9]/g, "").length;
+    var c = (pasted ? pasted[1] : v).toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
+    var f = c.length > 4 || (c.length === 4 && !del) ? c.slice(0, 4) + "-" + c.slice(4) : c;
+    if(f === v) return;
+    ci.value = f;
+    var np = pasted ? f.length : (before > 4 || (before === 4 && f.length > 4 && !del) ? before + 1 : before);
+    try{ ci.setSelectionRange(np, np); }catch(_){}
   });
   document.getElementById("fr-add").addEventListener("click", function(){ frAdd(ci.value); });
   ci.addEventListener("keydown", function(e){ if(e.key === "Enter"){ e.preventDefault(); frAdd(ci.value); } });
