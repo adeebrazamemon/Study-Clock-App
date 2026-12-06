@@ -163,7 +163,6 @@
   .lbrow .v{font-variant-numeric:tabular-nums;color:var(--muted);font-size:13px;text-align:right}
   .lbfoot{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:10px;font-size:12.5px;color:var(--muted)}
   .lbnote{margin:8px 0 0}
-  .lbactions{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap}
   #dlg-friends{width:min(420px,calc(100vw - 32px))}
   .frh{font-size:13px;font-weight:600;margin:16px 0 8px;color:var(--ink)}
   .frcode-row{display:flex;gap:10px;align-items:center;margin-bottom:8px}
@@ -5029,7 +5028,7 @@ var state = {
             showGoal:true, showCycle:true, countdownDate:"", calColor:"",
             scene:"none", sceneDrive:"goal", sceneStatic:false, sceneMotion:true, sceneClock:"minimal", lockBest:0, celebrate:true,
             ambient:"off", ambientVol:50, ambientFocus:true,
-            frOn:false, frName:"", frCode:"", frHide:false},
+            frOn:false, frName:"", frCode:""},
   categories:[],    // new users pick their own -- prompted before the first focus block
   activeCat:null,
   // Logged time lives in `log` (see the ledger section): per day, one record
@@ -5753,7 +5752,7 @@ function renderSyncUI(){
     document.getElementById("sync-out").addEventListener("click", signOutSync);
     document.getElementById("sync-friends").addEventListener("click", function(){
       var ds = document.getElementById("dlg-settings"); if(ds && ds.open) ds.close();
-      state.settings.frHide = false; save(true); renderFriends(); openFriends();
+      openFriends();
     });
   }else{
     box.innerHTML = '<button class="primary" id="sync-in">Sign in with Google</button>';
@@ -8995,7 +8994,7 @@ function frRemove(id){
 }
 function frTurnOn(name){
   state.settings.frName = String(name || "").trim().slice(0, 24) || frDefaultName() || "Me";
-  state.settings.frOn = true; state.settings.frHide = false;
+  state.settings.frOn = true;
   save(true); frStart(); renderFriendsDialog();
 }
 function frTurnOff(){
@@ -9036,17 +9035,14 @@ function openFriends(){
 function renderFriends(){
   var card = document.getElementById("lbcard");
   if(!card) return;
-  var s = state.settings;
   var page = document.getElementById("page-overview");
-  if(!SYNC || (!s.frOn && s.frHide)){ card.hidden = true; page.classList.remove("has-lb"); return; }
+  if(!SYNC){ card.hidden = true; page.classList.remove("has-lb"); return; }
   card.hidden = false; page.classList.add("has-lb");
   var body = document.getElementById("lb-body"), manage = document.getElementById("lb-manage");
   manage.hidden = !frOn();
   if(!frOn()){
-    body.innerHTML = '<div class="lbactions"><button type="button" class="chip-empty" id="lb-start">+ Add friends</button>' +
-      '<button type="button" class="linklike" id="lb-hide">Not now</button></div>';
+    body.innerHTML = '<button type="button" class="chip-empty" id="lb-start">+ Add friends</button>';
     document.getElementById("lb-start").addEventListener("click", openFriends);
-    document.getElementById("lb-hide").addEventListener("click", function(){ state.settings.frHide = true; save(true); renderFriends(); });
     return;
   }
   var wk = weekKey(new Date()), rows = [{ name:frName(), secs:weekSeconds(), me:true }];
