@@ -348,6 +348,23 @@
   .stat .trend.up{color:var(--focus-text)}
   .stat .trend.down{color:var(--warn-text)}
   .stat .trend.flat{color:var(--muted);font-weight:500}
+  /* With the friends card showing, the stats shrink to four slim rows (name on
+     the left, hours on the right) so the leaderboard gets the room. Portrait
+     tablets keep their one-line strip, which is already short (this query is
+     everything except the portrait-tablet one further down). */
+  @media (max-width:599px), (max-height:599px), (min-width:760px) and (min-aspect-ratio:801/1000){
+    #page-overview.on.has-lb .statgrid{grid-template-columns:1fr;grid-template-rows:none;gap:0;flex:none;
+      background:none;border:none;border-radius:0;overflow:visible}
+    #page-overview.on.has-lb .stat{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"l n" "t t";
+      align-items:baseline;column-gap:10px;padding:5px 0;background:none;border-top:1px solid var(--line)}
+    #page-overview.on.has-lb .stat:first-child{border-top:none;padding-top:0}
+    #page-overview.on.has-lb .stat:last-child{padding-bottom:0}
+    #page-overview.on.has-lb .stat .n{grid-area:n;font-size:15px}
+    #page-overview.on.has-lb .stat .l{grid-area:l;font-size:13px;margin-top:0;color:var(--ink)}
+    #page-overview.on.has-lb .stat .trend{grid-area:t;font-size:10.5px;margin-top:1px}
+    #page-overview.on.has-lb .stat .trend:empty{display:none}
+    #page-overview.on.has-lb #statcard h2{margin-bottom:10px}
+  }
 
   /* ---------- calendar ---------- */
   .calhead{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
@@ -752,12 +769,6 @@
     }
     #page-overview.on > #lbcard{grid-area:lb;margin-top:16px;min-height:0;overflow-y:auto}
     #page-overview.on.has-lb{grid-template-rows:auto auto 1fr auto}
-    /* With friends beside them, the stats sit two by two so both fit the column. */
-    #page-overview.on.has-lb .statgrid{grid-template-columns:1fr 1fr;grid-template-rows:auto auto;gap:8px}
-    #page-overview.on.has-lb .stat{padding:10px 12px}
-    #page-overview.on.has-lb .stat .n{font-size:19px}
-    #page-overview.on.has-lb .stat .l{font-size:11.5px}
-    #page-overview.on.has-lb .stat .trend{display:none}
     #page-overview.on #ov-header{grid-area:cd;margin:0}
     #page-overview.on > #statcard{grid-area:stats;margin-top:0;min-height:0;display:flex;flex-direction:column}
     #page-overview.on #calcard{grid-area:cal;margin-top:0}
