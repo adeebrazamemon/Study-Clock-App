@@ -1363,6 +1363,8 @@
 <dialog id="dlg-day-preview" aria-label="Preview the day">
   <input type="range" id="in-scene-preview" min="0" max="1000" value="0" aria-label="Progress through the day">
   <span class="pv" id="scene-preview-val"></span>
+  <button type="button" class="linklike" id="scene-preview-camel" hidden>Camel</button>
+  <button type="button" class="linklike" id="scene-preview-caravan" hidden>Caravan</button>
   <button type="button" class="linklike" id="scene-preview-done">Done</button>
 </dialog>
 
@@ -1660,6 +1662,7 @@ function mount(host, id, opts){
     },
     // On a clearly bigger screen now than the one it was painted for.
     outgrown:function(){ return !!ctx.artK && !ctx.thumb && !(window.matchMedia && matchMedia("(pointer: coarse)").matches) && artScale(ctx) > ctx.artK*1.15; },
+    call:function(n){ if(inst[n]) inst[n](); },
     tones:function(){ return inst.tones(); },
     destroy:function(){ ctx.alive = false; cancelAnimationFrame(ticker); ctx.timers.forEach(clearTimeout); ctx.timers = []; svg.remove();
       if(inst.destroy) inst.destroy(); }
@@ -1742,7 +1745,7 @@ function makeFall(ctx, o){
    Anchored ones (snow streaming off a summit) stay put and stretch and thin
    in the gusts. Painted one at a time so nothing stalls; retinted only when
    the light changes. Not drawn in thumbnails.
-   items: [{x, y (centre, in the drawing), w, h, kind: "wisp" | "puff" | "plume",
+   items: [{x, y (centre, in the drawing), w, h, kind: "wisp" | "veil" | "puff" | "plume",
             seed, dur (s to cross the sky; 0 = anchored), rot (deg, anchored)}]
    Returns {tint(lit rgb, shade rgb), show(opacity), fit(), motion(on), destroy()}. */
 function makeClouds(ctx, items, o){
@@ -1789,6 +1792,12 @@ function makeClouds(ctx, items, o){
           e = (1 - a*a)*(1 - Math.min(1, (v/half)*(v/half)));
           nn = fbm(X/44, Y/9, 4);
           d = sm(.08, .6, e*.9 + nn*.75);
+        }else if(it.kind === "veil"){
+          // High thin cloud, combed by the wind: no hard streaks, melting away at its edges.
+          e = Math.exp(-2.4*u*u*u*u - .6*u*u)*(1 - u*u*u*u*u*u)*Math.exp(-2.6*v*v)*(1 - v*v*v*v);
+          var wa = fbm(X/210 + 3, Y/80, 3), wb = fbm(X/170, Y/62 + 5, 3), sx = X + Y*1.5;
+          nn = fbm(sx/230 + wa*1.5, Y/58 + wb*1.1, 4) + .34*fbm(sx/105 + wb*2.2, Y/17 + wa*2.4, 3);
+          d = e*sm(-.22, .62, nn)*.78;
         }else{
           // A high wisp: streaky along its length, frayed at both ends.
           e = (1 - u*u); e = e*e*(1 - v*v);
@@ -3475,6 +3484,7 @@ function artLand(ctx, stageAt){
   cv.style.cssText = "position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none;opacity:0";
   ctx.host.appendChild(cv);
   return {
+    el:cv,
     show:function(cache, p){
       function frame(i){ return cache.frames[i] || cache.low[i]; }
       var st = stageAt(p), n = cache.spec.n, fi = frame(st.i), fj = frame(st.j);
@@ -4942,7 +4952,8 @@ function height(x, z, segs, T){
   }
   return h;
 }
-function terrainGrid(k, T, onDone){
+// (far: kept between stages, the ground further off than anything that shifts.)
+function terrainGrid(k, T, onDone, far){
   var cols = Math.round(1600*k), ratio = k > 1.5 ? 1.0045 : k >= .5 ? 1.0062 : 1.02, steps = Math.ceil(Math.log(ZF/ZN)/Math.log(ratio));
   var Z = new Float32Array(steps), all = segments(T), near = []; 
   for(var j = 0; j < steps; j++){
@@ -4951,14 +4962,17 @@ function terrainGrid(k, T, onDone){
       return Math.min(g.z, g.z + g.dz) - g.R < z && Math.max(g.z, g.z + g.dz) + g.R > z && Math.min(g.x, g.x + g.dx) - g.R < xm && Math.max(g.x, g.x + g.dx) + g.R > -xm;
     }));
   }
-  var Hh = new Float32Array(cols*steps), jj = 0;
+  var Hh = new Float32Array(cols*steps), jj = 0, had = far && far.H && far.k === k ? far.H : null, cc = 0;
+  var jf = had ? Math.ceil(Math.log(905/ZN)/Math.log(ratio)) : steps;
   (function chunk(){
     var t0 = performance.now();
-    while(jj < steps && performance.now() - t0 < 12){
+    while(jj < jf && performance.now() - t0 < 12){
       for(var c = 0; c < cols; c++) Hh[c*steps + jj] = height((c/k - 800)/F*Z[jj], Z[jj], near[jj], T);
       jj++;
     }
-    if(jj < steps){ setTimeout(chunk, 0); return; }
+    if(jj < jf){ setTimeout(chunk, 0); return; }
+    if(had) for(; cc < cols; cc++) Hh.set(had.subarray(cc*steps + jf, (cc + 1)*steps), cc*steps + jf);
+    else if(far){ far.H = Hh.slice(); far.k = k; }
     // Loose sand can't hold a sharp crease: fill them in (the crests stay).
     var passes = [5, 3, 2, 1, 1].map(function(m){ return Math.max(1, Math.round(m*Math.max(.5, k))); }), P = null, c = 0;
     (function fill(){
@@ -4976,6 +4990,9 @@ function terrainGrid(k, T, onDone){
     })();
   })();
 }
+// The ground at one spot, away from the sand that shifts.
+var flatSegs = null;
+function groundAt(x, z){ if(!flatSegs) flatSegs = segments(0); return height(x, z, flatSegs, 0); }
 function sampleH(g, x, z){
   if(z < ZN || z >= ZF) return -1e9;
   var cf = (x/z*F + 800)*g.k, sf = Math.log(z/ZN)/g.lr;
@@ -5177,17 +5194,6 @@ function milkyWay(cv, k, onDone){
   }
   step1();
 }
-// Where sand blows off the summits: the near dune and the one
-// behind it, as they stand on screen.
-function crests(){
-  var segs = segments(2), out = [];
-  [[0, 1720], [2, 3050]].forEach(function(w){
-    var b = null;
-    segs.forEach(function(g){ if(g.n === w[0] && (!b || Math.abs(g.z - w[1]) < Math.abs(b.z - w[1]))) b = g; });
-    if(b) out.push([Math.round(800 + F*b.x/b.z), Math.round(HOR - F*(b.h - CAMH)/b.z)]);
-  });
-  return out;
-}
 /* The rest of the sky's stars, for the same turning sky as the Milky Way: placed
    around its core, and leaving the band clear (it has its own). Wide enough
    that the screen stays covered as it turns. */
@@ -5212,7 +5218,7 @@ function twinkles(){
   while(out.length < 34){ var x = SKY.x + r()*SKY.w, y = SKY.y + r()*SKY.h; if(offBand(y) > .9) out.push([Math.round(x), Math.round(y), +(1.5 + 1.5*r()*r()).toFixed(1), r()]); }
   return out;
 }
-return {SKY:SKY, starField:starField, twinkles:twinkles, crests:crests, terrainGrid:terrainGrid, shadows:shadows, paintTerrain:paintTerrain, milkyWay:milkyWay, unit:unit, GW:GW, GH:GH, GC:GC};
+return {groundAt:groundAt, F:F, HOR:HOR, CAMH:CAMH, SKY:SKY, starField:starField, twinkles:twinkles, terrainGrid:terrainGrid, shadows:shadows, paintTerrain:paintTerrain, milkyWay:milkyWay, unit:unit, GW:GW, GH:GH, GC:GC};
 })();
 
 // The light at each stage: a cool dawn (sun low on the left), a blazing
@@ -5248,6 +5254,7 @@ var DUNES_SPEC = {id:"dunes", ver:DUNES_ART_VERSION, n:DUNES_LIGHTS.length,
   // Every stage has its own sand (the wind has been at it since the last)
   // and its own light and shadows.
   paint:function(c, i, cv, done){
+    if(!c.grid) c.grid = {};     // (the far dunes, the same at every stage)
     DunesArt.terrainGrid(c.k, i, function(g){
       var light = DUNES_LIGHTS[i], cx = cv.getContext("2d"), img = cx.createImageData(cv.width, cv.height), col = 0;
       DunesArt.shadows(g, light.L, function(S){
@@ -5256,10 +5263,10 @@ var DUNES_SPEC = {id:"dunes", ver:DUNES_ART_VERSION, n:DUNES_LIGHTS.length,
           while(col < g.cols && performance.now() - t0 < 10){ try{ DunesArt.paintTerrain(g, S, img, light, col, col + 12); }catch(e){} col += 12; }
           if(col < g.cols){ setTimeout(chunk, 0); return; }
           cx.putImageData(img, 0, 0);
-          done({crests:DunesArt.crests()});
+          done({v:1});
         })();
       });
-    });
+    }, c.grid);
   }};
 // The Milky Way, painted once per size and kept while the app is open.
 var milkyCache = {};
@@ -5271,6 +5278,368 @@ function milkyFor(k, cb){
   DunesArt.milkyWay(cv, k, function(){ m.cv = cv; m.wait.forEach(function(f){ f(cv); }); m.wait = []; });
 }
 
+/* Camels (and the people who walk with them), as small solid figures: chains
+   of balls along the bones, lit one point at a time, so they can walk and
+   turn and be seen from any side. Lengths in metres: x forward, y up, z to the side. */
+var DesertFolk = (function(){
+var FUR = 0, DARK = 1, SKIN = 2, EYE = 3, RED = 4, CREAM = 5, ROBE = 6, FACE = 7, WOOL = 8;
+var COL = [[.63, .43, .25], [.40, .26, .145], [.47, .33, .23], [.05, .035, .03], [.50, .10, .07], [.72, .62, .46], [.12, .13, .19], [.42, .26, .17], [.78, .50, .20]];
+// (each ball also keeps the way its bone runs, so it can be lit as a smooth limb, not as beads)
+function bone(o, x0, y0, z0, r0, x1, y1, z1, r1, m){
+  var d = Math.hypot(x1 - x0, y1 - y0, z1 - z0) || 1, n = Math.max(1, Math.ceil(d/(Math.min(r0, r1)*.34 + .004))), ax = (x1 - x0)/d, ay = (y1 - y0)/d, az = (z1 - z0)/d;
+  for(var i = 0; i <= n; i++){ var t = i/n, k = d > .12 ? .92 : 0; o.push(x0 + (x1 - x0)*t, y0 + (y1 - y0)*t, z0 + (z1 - z0)*t, r0 + (r1 - r0)*t, m, ax*k, ay*k, az*k); }
+}
+function ball(o, x, y, z, r, m){ o.push(x, y, z, r, m, 0, 0, 0); }
+function smooth01(t){ return t*t*(3 - 2*t); }
+// A leg: the foot follows its step, the joints follow the foot.
+function leg(o, hx, hy, hz, rest, ph, walk, front, up){
+  var u = ph - Math.floor(ph), A = .40, fx, fy = 0, duty = .62, s;
+  if(u < duty) fx = A*(1 - 2*u/duty); else { s = (u - duty)/(1 - duty); fx = -A + 2*A*smooth01(s); fy = (front ? .17 : .13)*Math.sin(Math.PI*s); }
+  fx = fx*walk + rest; fy *= walk;
+  var ax = hx + fx, ay = .10 + fy, dx = ax - hx, dy = ay - hy, d = Math.hypot(dx, dy), l1 = front ? .56 : .50, l2 = front ? .56 : .53, m = l1 + l2 - .002;
+  if(d > m){ dx *= m/d; dy *= m/d; ax = hx + dx; ay = hy + dy; d = m; }
+  var a = (l1*l1 - l2*l2 + d*d)/(2*d), h = Math.sqrt(Math.max(0, l1*l1 - a*a)), b = front ? 1 : -1, kx = hx + dx*a/d - b*dy/d*h, ky = hy + dy*a/d + b*dx/d*h;
+  if(front){ bone(o, hx - .03, hy + .16, hz*.8, .18, hx, hy - .12, hz, .118, FUR); bone(o, hx, hy - .12, hz, .118, kx, ky, hz, .070, FUR); }
+  else { bone(o, hx - .05, hy + .22, hz*.75, .245, hx + .05, hy - .04, hz, .165, FUR); bone(o, hx + .05, hy - .04, hz, .165, kx, ky, hz, .066, FUR); }
+  ball(o, kx, ky, hz, front ? .076 : .070, FUR);
+  bone(o, kx, ky, hz, .058, ax, ay, hz, .046, FUR);
+  ball(o, ax + .015, ay - .035, hz, .066, DARK); ball(o, ax + .06, ay - .045, hz, .055, DARK);
+}
+/* pose: ph (walk cycle, 0-1), walk (0-1), drink (0-1), t (seconds, for small
+   movements), kit: "" | "load" | "rider" */
+function camel(p){
+  var o = [], w = p.walk || 0, dk = smooth01(p.drink || 0), c = Math.cos(p.ph*4*Math.PI), by = .014*c*w, roll = .012*Math.sin(p.ph*2*Math.PI)*w, t = p.t || 0;
+  var tip = -.10*dk;   // the front sinks a little as it reaches down
+  function Y(x, y){ return y + by + tip*Math.max(0, x + .2); }
+  // Legs move in pairs on each side, as a camel's do.
+  var z = .155, spl = .10*dk;
+  leg(o, .50, Y(.5, 1.16), z, .02 + spl, p.ph + .12, w, true); leg(o, .50, Y(.5, 1.16), -z, .02 - spl*.6, p.ph + .62, w, true);
+  leg(o, -.60, 1.10 + by, z, -.05, p.ph, w, false); leg(o, -.60, 1.10 + by, -z, -.02, p.ph + .5, w, false);
+  // Barrel, deep at the chest and tucked up behind.
+  bone(o, -.66, 1.36 + by, roll, .25, -.28, Y(-.28, 1.34), roll, .315, FUR); bone(o, -.28, Y(-.28, 1.34), roll, .315, .28, Y(.28, 1.32), roll, .345, FUR); bone(o, .28, Y(.28, 1.32), roll, .345, .60, Y(.6, 1.36), roll, .255, FUR);
+  bone(o, .42, Y(.42, 1.13), 0, .17, .60, Y(.6, 1.20), 0, .16, FUR);
+  // The hump.
+  bone(o, -.34, Y(-.34, 1.46), roll, .27, -.12, Y(-.12, 1.76), roll, .20, FUR); bone(o, .16, Y(.16, 1.46), roll, .27, -.08, Y(-.08, 1.76), roll, .20, FUR); bone(o, -.10, Y(-.1, 1.76), roll, .20, -.11, Y(-.11, 1.95), roll, .115, FUR);
+  // Tail.
+  var sw = .10*Math.sin(t*1.7) + .05*Math.sin(t*4.1); bone(o, -.88, 1.42 + by, 0, .040, -.98, 1.12 + by, sw*.5, .026, FUR); bone(o, -.98, 1.12 + by, sw*.5, .03, -.99, .92 + by, sw, .042, DARK);
+  // Neck: a chain of bends between standing and drinking.
+  var nod = .05*Math.sin(p.ph*4*Math.PI + .6)*w + .02*Math.sin(t*.9), S = [-.22, .42, 1.06, 1.38], K = [-.42, -.86, -1.18, -1.36], Ls = [.27, .32, .41, .38], R = [.235, .175, .135, .112, .100];
+  var x = .60, y = Y(.60, 1.40), X = [x], Q = [y];
+  for(var i = 0; i < 4; i++){ var a = S[i] + (K[i] - S[i])*dk + nod*(i + 1)*.35; x += Math.cos(a)*Ls[i]; y += Math.sin(a)*Ls[i]; X.push(x); Q.push(y); }
+  for(i = 0; i < 4; i++) bone(o, X[i], Q[i], 0, R[i], X[i + 1], Q[i + 1], 0, R[i + 1], i === 0 || dk > .5 ? FUR : FUR);
+  bone(o, X[0] + .02, Q[0] - .16, 0, .10, X[2], Q[2] - .10, 0, .055, DARK);     // the darker mane under the throat
+  var ha = -.20 + (-.78 + .20)*dk + nod + (p.look || 0), hx = Math.cos(ha), hy = Math.sin(ha), chew = .008*Math.sin(t*5.2)*(1 - dk)*(1 - w);
+  bone(o, x, y, 0, .112, x + hx*.17, y + hy*.17, 0, .098, FUR); bone(o, x + hx*.17, y + hy*.17, 0, .092, x + hx*.40, y + hy*.40 + chew, 0, .062, SKIN);
+  ball(o, x + hx*.42, y + hy*.42 - .012 + chew, 0, .058, SKIN);
+  [-1, 1].forEach(function(s){ ball(o, x + hx*.15 - hy*.055, y + hy*.15 + hx*.055, s*.088, .020, EYE); bone(o, x - .03 - hy*.07, y + .085, s*.07, .030, x - .07, y + .155, s*.10, .020, FUR); });
+  if(p.kit){
+    // A saddle cloth over the hump, with packs or a rider.
+    [-1, 1].forEach(function(s){ bone(o, -.26, Y(-.2, 1.52), s*.27, .12, .16, Y(.1, 1.52), s*.28, .12, RED); bone(o, -.24, Y(-.2, 1.30), s*.35, .10, .14, Y(.1, 1.30), s*.36, .10, p.kit === "load" ? CREAM : RED); if(p.kit === "load"){ bone(o, -.34, Y(-.3, 1.44), s*.42, .19, .22, Y(.2, 1.44), s*.42, .19, CREAM); bone(o, -.2, Y(-.2, 1.74), s*.2, .13, .1, Y(.1, 1.74), s*.2, .13, WOOL); } });
+    if(p.kit === "rider"){ var ry = Y(-.05, 1.92); bone(o, -.06, ry, 0, .20, -.02, ry + .42, 0, .155, ROBE); [-1, 1].forEach(function(s){ bone(o, .02, ry + .02, s*.14, .11, .30, ry - .34, s*.26, .07, ROBE); bone(o, -.02, ry + .42, s*.14, .07, .26, ry + .16, s*.12, .05, ROBE); }); ball(o, 0, ry + .66, 0, .115, FACE); bone(o, -.03, ry + .72, 0, .125, -.09, ry + .52, 0, .11, CREAM); }
+  }
+  return o;
+}
+// Someone walking in a long robe, with a staff.
+function walker(p){
+  var o = [], a = Math.sin(p.ph*2*Math.PI)*.24, b = .02*Math.cos(p.ph*4*Math.PI);
+  bone(o, -.02, .95 + b, .07, .15, a, .07, .09, .06, ROBE); bone(o, -.02, .95 + b, -.07, .15, -a, .07, -.09, .06, ROBE); bone(o, 0, .55, 0, .19, 0, 1.36 + b, 0, .17, ROBE);
+  ball(o, .02, 1.62 + b, 0, .115, FACE); bone(o, 0, 1.70 + b, 0, .125, -.07, 1.46 + b, 0, .12, CREAM); bone(o, .02, 1.36 + b, -.17, .07, .28, 1.08 + b, -.20, .05, ROBE); bone(o, .30, 1.62, -.21, .022, .33, .03, -.21, .022, DARK);
+  return o;
+}
+/* Drawing them. A picture is a buffer of w x h points; figures go in with
+   put(), then done() lights them all. light: {L (toward the sun: right, up,
+   away), sun, sky, bounce, exposure, fog, ft (how much haze), night, sh (how
+   much of the sun gets there), ink (a shadow's colour), run (the ground along
+   the shadow, every .7 m: [how much higher, whether the shadow reaches it])}. */
+function picture(w, h){
+  var n = w*h, Zb = new Float32Array(n), N = new Float32Array(n*3), M = new Uint8Array(n), Sh = new Float32Array(n), img = null, T = null;
+  return {
+    w:w, h:h,
+    clear:function(){ Zb.fill(1e9); Sh.fill(0); },
+    // at: where the feet stand (ox, oy), S points to the metre, yaw (0 = to the right), gr: how steeply we look down at the ground.
+    put:function(o, ox, oy, S, yaw, gr, light){
+      var c = Math.cos(yaw), s = Math.sin(yaw), L = light.L, k, q, x, y, z, r, X, Yy, Z, x0, x1, y0, y1, px, py, dx, dy, d2, r2, D, i;
+      if(light.sh > .02 && L[1] > .03){
+        var lx = L[0]/L[1], lz = L[2]/L[1], lm = Math.hypot(lx, lz), cap = lm > 2.4 ? 2.4/lm : 1; lx *= cap; lz *= cap;
+        var run = light.run, ll = Math.hypot(lx, lz);
+        for(k = 0; k < o.length; k += 16){
+          r = o[k + 3]; y = o[k + 1]; X = o[k]*c - o[k + 2]*s - lx*y; Z = o[k]*s + o[k + 2]*c - lz*y;
+          var rx = r*S*1.15, ry = Math.max(1, r*S*Math.max(.16, gr*1.6)), cx = ox + X*S, cy = oy - Z*gr*S, f = 1 - .55*Math.min(1, y*lm*cap/4.5);
+          if(run){ q = Math.max(0, Math.min(run.length - 1.001, y*ll/.7)); i = Math.floor(q); q -= i; cy -= (run[i][0] + (run[i + 1][0] - run[i][0])*q)*S; f *= run[i][1] + (run[i + 1][1] - run[i][1])*q; if(f < .02) continue; }
+          x0 = Math.max(0, Math.floor(cx - rx)); x1 = Math.min(w - 1, Math.ceil(cx + rx)); y0 = Math.max(0, Math.floor(cy - ry)); y1 = Math.min(h - 1, Math.ceil(cy + ry));
+          for(py = y0; py <= y1; py++) for(px = x0; px <= x1; px++){ dx = (px + .5 - cx)/rx; dy = (py + .5 - cy)/ry; d2 = dx*dx + dy*dy; if(d2 < 1){ D = f*Math.min(1, (1 - d2)*2.2); i = py*w + px; if(D > Sh[i]) Sh[i] = D; } }
+        }
+      }
+      for(k = 0; k < o.length; k += 8){
+        var ax = o[k + 5]*c - o[k + 7]*s, ay = o[k + 6], az = o[k + 5]*s + o[k + 7]*c, ad;
+        x = o[k]; z = o[k + 2]; r = o[k + 3]*S; q = o[k + 4];
+        X = ox + (x*c - z*s)*S; Z = (x*s + z*c); Yy = oy - (o[k + 1] + Z*gr)*S; Z *= S; r2 = r*r;
+        x0 = Math.max(0, Math.floor(X - r)); x1 = Math.min(w - 1, Math.ceil(X + r)); y0 = Math.max(0, Math.floor(Yy - r)); y1 = Math.min(h - 1, Math.ceil(Yy + r));
+        for(py = y0; py <= y1; py++){ dy = py + .5 - Yy; for(px = x0; px <= x1; px++){ dx = px + .5 - X; d2 = dx*dx + dy*dy; if(d2 > r2) continue; D = Math.sqrt(r2 - d2); i = py*w + px; if(Z - D < Zb[i]){ Zb[i] = Z - D; ad = (dx*ax - dy*ay - D*az)/r; N[i*3] = dx/r - ad*ax; N[i*3 + 1] = -dy/r - ad*ay; N[i*3 + 2] = -D/r - ad*az; M[i] = q; } } }
+      }
+    },
+    done:function(g, light){
+      if(!img) img = g.createImageData(w, h);
+      // Where two limbs meet, the light rolls over the join instead of breaking on it.
+      if(!T) T = new Float32Array(n*3);
+      for(var ps = 0; ps < 2; ps++){ var st = ps ? w : 1, A = ps ? T : N, B = ps ? N : T;
+        for(var m = 2*w; m < n - 2*w; m++){ if(Zb[m] > 1e8) continue; var z0 = Zb[m], s0 = 0, s1 = 0, s2 = 0; for(var o2 = -2; o2 <= 2; o2++){ var mm = m + o2*st; if(Math.abs(Zb[mm] - z0) > 9) continue; s0 += A[mm*3]; s1 += A[mm*3 + 1]; s2 += A[mm*3 + 2]; } B[m*3] = s0; B[m*3 + 1] = s1; B[m*3 + 2] = s2; } }
+      var D = img.data, L = light.L, e = light.exposure || 1, nb = (light.night || 0)*.8, ink = light.ink || [40, 18, 10], sa = (light.night ? .55 : .48)*light.sh;
+      for(var i = 0, j = 0; i < n; i++, j += 4){
+        if(Zb[i] > 1e8){ if(Sh[i] > .01){ D[j] = ink[0]; D[j + 1] = ink[1]; D[j + 2] = ink[2]; D[j + 3] = 255*sa*Sh[i]; } else D[j + 3] = 0; continue; }
+        var nx = N[i*3], ny = N[i*3 + 1], nz = N[i*3 + 2], nm = 1/(Math.sqrt(nx*nx + ny*ny + nz*nz) || 1); nx *= nm; ny *= nm; nz *= nm;
+        var lam = nx*L[0] + ny*L[1] + nz*L[2]; lam = lam > 0 ? Math.pow(lam, .85)*light.sh : 0;
+        var rim = L[2] > 0 ? Math.pow(1 + nz, 3)*.5*Math.max(0, nx*L[0] + .3*ny)*light.sh : 0;      // with the sun behind, its edges glow
+        var amb = .62 + .38*ny, bo = (1 - ny)*.5, al = COL[M[i]], lu = al[0]*.3 + al[1]*.6 + al[2]*.1;
+        for(var a = 0; a < 3; a++){
+          var c = al[a]; c += (lu*(a === 0 ? .92 : a === 2 ? 1.05 : .97) - c)*nb;
+          var v = c*(light.sun[a]*(lam + rim) + light.sky[a]*amb*(light.night > .5 ? 1.7 : 1.25) + light.sun[a]*(.085 + light.bounce*bo*1.1))*e;
+          v = (v*(2.51*v + .03))/(v*(2.43*v + .59) + .14); v = v > 1 ? 1 : v; v += (light.fog[a] - v)*light.ft; D[j + a] = 255*v;
+        }
+        D[j + 3] = 255;
+      }
+      g.putImageData(img, 0, 0);
+    }
+  };
+}
+return {camel:camel, walker:walker, picture:picture};
+})();
+/* What moves in the desert: sand blowing off the crests and, now and then, a
+   lone camel crossing the hollow from behind one dune to behind another, or a
+   caravan far off along the skyline. All on small layers of their own above
+   (or behind) the painted dunes, so nothing else is redrawn. */
+var duneSky = null;      // the far crests against the sky, worked out once
+function farCrests(ctx, done){
+  if(duneSky){ done(duneSky); return; }
+  var A = DunesArt, ys = [], zs = [], x = -24;
+  function yOf(x, z){ return A.HOR - (A.groundAt((x - 800)/A.F*z, z) - A.CAMH)*A.F/z; }
+  (function chunk(){
+    var t0 = performance.now();
+    while(x <= 1648 && performance.now() - t0 < 7){
+      var by = 1e9, bz = 0, z, y;
+      for(z = 700; z < 6000; z *= 1.035){ y = yOf(x, z); if(y < by){ by = y; bz = z; } }
+      for(var q = -8; q <= 8; q++){ z = bz*(1 + q*.0045); y = yOf(x, z); if(y < by){ by = y; } }
+      ys.push(by); zs.push(bz); x += 8;
+    }
+    if(x <= 1648){ ctx.later(chunk, 0); return; }
+    // Only the crests as far away as the caravan; nearer dunes hide it.
+    var far = ys.map(function(y, i){ return zs[i] > 2500 && zs[i] < 5200 ? y : null; }), last = null, i;
+    for(i = 0; i < far.length; i++){ if(far[i] == null) far[i] = last == null ? null : {y:last}; else last = far[i]; }
+    var hid = far.map(function(v){ return v == null || typeof v === "object"; });
+    far = far.map(function(v){ return v == null ? 470 : typeof v === "object" ? v.y : v; });
+    for(i = far.length - 2; i >= 0; i--) if(hid[i] && !hid[i + 1]){ for(var j = i, n = 0; j >= 0 && hid[j] && n < 14; j--, n++) far[j] = far[i + 1]; }
+    duneSky = {y:function(x){ var f = Math.max(0, Math.min(far.length - 1.001, (x + 24)/8)), a = Math.floor(f); return far[a] + (far[a + 1] - far[a])*(f - a); },
+      hidden:function(x){ return hid[Math.max(0, Math.min(hid.length - 1, Math.round((x + 24)/8)))]; }};
+    done(duneSky);
+  })();
+}
+function dunesLife(ctx, landEl){
+  var A = DunesArt, P = WinterArt.perlin, coarse = !!(window.matchMedia && matchMedia("(pointer: coarse)").matches);
+  var dpr = window.devicePixelRatio || 1, fine = clamp((ctx.view.s || 1)*dpr, 1, coarse ? 1.6 : 2.4)*1.35;
+  function layer(before){
+    var w = document.createElement("div"), s = document.createElement("div");
+    w.className = "scn"; w.setAttribute("aria-hidden", "true"); w.style.pointerEvents = "none";
+    s.style.cssText = "position:absolute;left:0;top:0;width:1600px;height:900px;transform-origin:0 0";
+    w.appendChild(s); if(before) ctx.host.insertBefore(w, before); else ctx.host.appendChild(w);
+    return {w:w, s:s};
+  }
+  function canvas(st, w, h, k){ var c = document.createElement("canvas"); c.width = Math.round(w*k); c.height = Math.round(h*k); c.style.cssText = "position:absolute;left:0;top:0;width:" + w + "px;height:" + h + "px;will-change:transform"; st.appendChild(c); return c; }
+  function place(c, x, y){ c.style.transform = "translate(" + x.toFixed(2) + "px," + y.toFixed(2) + "px)"; }
+  var back = layer(landEl), drift = layer(), front = layer();
+  function fit(){ var v = ctx.view, s = v.s || 1, t = "translate(" + ((v.w - 1600*s)/2).toFixed(1) + "px," + ((v.h - 900*s)/2).toFixed(1) + "px) scale(" + s.toFixed(4) + ")"; [back, drift, front].forEach(function(l){ l.s.style.transform = t; }); }
+  fit();
+
+  // The light right now, between the two painted stages.
+  var p = 0, li = null, liP = -1;
+  function light(){
+    if(li && Math.abs(liP - p) < .0015) return li;
+    var st = dunesStage(p), a = DUNES_LIGHTS[st.i], b = DUNES_LIGHTS[st.j], t = st.t;
+    function m(n){ return [0, 1, 2].map(function(i){ return lerp(a[n][i], b[n][i], t); }); }
+    function s(n){ return lerp(a[n] || 0, b[n] || 0, t); }
+    liP = p;
+    return li = {L:A.unit(m("L")), sun:m("sun"), sky:m("sky"), fog:m("fog"), bounce:s("bounce"), exposure:s("exposure"), night:s("night"), fogDist:s("fogDist"), fogAmt:s("fogAmt")};
+  }
+  function lightFor(z, sh){ var l = light(); return {L:l.L, sun:l.sun, sky:l.sky, fog:l.fog, bounce:l.bounce, exposure:l.exposure, night:l.night, ft:(1 - Math.exp(-Math.max(0, z - 500)/l.fogDist))*l.fogAmt, sh:sh, ink:l.night > .5 ? [3, 5, 16] : [52, 24, 14]}; }
+
+  /* ---- blowing sand ---- */
+  // Thin veils of it: streaming off a crest, or running low over the ground.
+  var veils = [], tint = null;
+  function veil(kind, w, h, seed){
+    var k = clamp((ctx.view.s || 1)*dpr*.5, .5, 1.1), c = canvas(drift.s, w, h, k), W2 = c.width, H2 = c.height, g = c.getContext("2d"), img = g.createImageData(W2, H2), D = img.data;
+    for(var y = 0; y < H2; y++) for(var x = 0; x < W2; x++){
+      var u = x/W2, v = y/H2, X = x/k, Y = y/k, wp = P(X/60, Y/22, seed + 3)*.6, d;
+      if(kind === "crest"){
+        // Dense at the crest, lifting and thinning downwind.
+        var c0 = .80 - .46*Math.pow(u, .8) + .10*P(u*3, 1.7, seed), hf = .07 + .34*u, q = (v - c0)/hf; if(v > c0) q *= 1.5;
+        d = smooth(0, .07, u)*Math.pow(1 - u, 1.25)*Math.exp(-q*q)*(.30 + 1.15*smooth(-.35, .5, P(X/52 + wp, Y/6 - u*3, seed) + .5*P(X/20 + wp, Y/3 - u*5, seed + 1)));
+      }else{
+        var q2 = (v - .5 - .16*P(X/120, 2.2, seed))/.30;
+        d = .62*smooth(0, .3, u)*(1 - smooth(.5, 1, u))*Math.exp(-q2*q2)*(.22 + .9*smooth(-.3, .6, P(X/95 + wp, Y/8, seed) + .4*P(X/40 + wp, Y/4.5, seed + 1)));
+      }
+      var j = (y*W2 + x)*4; D[j] = D[j + 1] = D[j + 2] = 255; D[j + 3] = 255*Math.min(1, d);
+    }
+    g.putImageData(img, 0, 0);
+    return c;
+  }
+  // Crests: [x, y, width, height, turn, seconds, how strong]. Ground: the same.
+  var CREST = [[704, 474, 250, 56, 6, 6.5, 1], [752, 452, 220, 50, 2, 7.6, .9], [846, 426, 210, 46, 4, 6.1, .9], [958, 396, 230, 52, 12, 7.1, 1], [1080, 425, 200, 40, 20, 8.2, .7], [300, 398, 190, 36, 8, 8.6, .7], [236, 470, 150, 30, 10, 7.3, .6], [1290, 428, 170, 30, 5, 9.1, .55]];
+  var GROUND = [[40, 800, 420, 34, -9, 5.2, 1], [330, 742, 380, 28, -14, 5.8, .9], [130, 868, 520, 40, -6, 4.7, 1], [640, 830, 420, 34, 3, 5.0, .9], [470, 668, 300, 22, -20, 6.4, .8], [960, 770, 360, 28, 14, 5.5, .8], [1150, 660, 320, 22, 8, 6.2, .7]];
+  var jobs = [];
+  CREST.forEach(function(c, n){ for(var q = 0; q < 2; q++) jobs.push([c, "crest", n*2 + q, q/2]); });
+  GROUND.forEach(function(c, n){ jobs.push([c, "ground", n + 40, (n*.37) % 1]); });
+  if(coarse) jobs = jobs.filter(function(j, n){ return j[1] === "ground" ? n % 2 : j[3] === 0 || n < 8; });
+  function nextVeil(){
+    if(!jobs.length) return;
+    var j = jobs.shift(), c = j[0], crest = j[1] === "crest", cv = veil(j[1], c[2], c[3], 120 + j[2]*5);
+    cv.style.transformOrigin = crest ? "0 80%" : "50% 50%"; cv.style.opacity = "0";
+    var x = c[0], y = crest ? c[1] - c[3]*.80 : c[1] - c[3]/2, go = crest ? 46 : c[2]*.85, r = " rotate(" + c[4] + "deg) ";
+    function at(d, sx, sy){ return "translate(" + x + "px," + y + "px)" + r + "translateX(" + d.toFixed(0) + "px) scale(" + sx + "," + sy + ")"; }
+    if(cv.animate){
+      // Each comes and goes with the gusts, resting a while in between.
+      var fr = crest ? [{transform:at(-6, .62, .7), opacity:0}, {opacity:.9*c[6], offset:.28}, {opacity:.6*c[6], offset:.55}, {transform:at(go, 1.12, 1.15), opacity:0, offset:.86}, {transform:at(go, 1.12, 1.15), opacity:0}]
+                     : [{transform:at(-go*.5, .8, 1), opacity:0}, {opacity:.75*c[6], offset:.25}, {opacity:.65*c[6], offset:.42}, {transform:at(go*.5, 1.15, 1), opacity:0, offset:.66}, {transform:at(go*.5, 1.15, 1), opacity:0}];
+      var an = cv.animate(fr, {duration:c[5]*1000*(crest ? 1 : 1.5), iterations:Infinity}); an.currentTime = c[5]*1000*(j[3] + j[2]*.13); if(!ctx.motion) an.pause();
+      veils.push({c:cv, a:an});
+    }
+    if(tint) dye(cv);
+    ctx.later(nextVeil, 30);
+  }
+  function dye(cv){ var g = cv.getContext("2d"); g.globalCompositeOperation = "source-in"; g.fillStyle = css(tint); g.fillRect(0, 0, cv.width, cv.height); }
+  ctx.later(nextVeil, 1200);
+
+  /* ---- the camel ---- */
+  var U = 17.5, STEP = 1.29, cam = null, camAt = 180 + Math.random()*600;
+  function track(pts){
+    var out = [], len = 0;
+    for(var i = 0; i < pts.length - 1; i++) for(var q = 0; q < 14; q++){
+      var a = pts[Math.max(0, i - 1)], b = pts[i], c = pts[i + 1], d = pts[Math.min(pts.length - 1, i + 2)], t = q/14, t2 = t*t, t3 = t2*t;
+      var v = [0, 1].map(function(m){ return .5*(2*b[m] + (c[m] - a[m])*t + (2*a[m] - 5*b[m] + 4*c[m] - d[m])*t2 + (3*b[m] - a[m] - 3*c[m] + d[m])*t3); });
+      if(out.length) len += Math.hypot(v[0] - out[out.length - 1][0], v[1] - out[out.length - 1][1]); out.push([v[0], v[1], len]);
+    }
+    return {p:out, len:len, at:function(s){ for(var i = 1; i < out.length - 1 && out[i][2] < s; i++); var a = out[i - 1], b = out[i], f = clamp((s - a[2])/((b[2] - a[2]) || 1)); return [lerp(a[0], b[0], f), lerp(a[1], b[1], f), Math.atan2(b[1] - a[1], b[0] - a[0])]; }};
+  }
+  // Two ways to go, in either direction, each from behind one dune to behind another:
+  // across the hollow on the left, or over the crest behind the great dune (the one an
+  // upright phone can see). [the way, where along it to stop, how much of the drawing it needs]
+  var WAYS = [
+    [[[-1040, 1490], [-850, 1440], [-640, 1345], [-475, 1200], [-335, 1130], [-190, 1150]], .42, .60, 340, 540],
+    [[[10, 1070], [75, 1035], [140, 1060], [193, 1200], [228, 1370], [269, 1560], [302, 1715], [331, 1860], [345, 1930]], .74, .77, 880, 985]
+  ];
+  function startCamel(){
+    if(cam) return;
+    var w = 122, h = 74, c = canvas(front.s, w, h, fine), v = ctx.view, ways = WAYS.filter(function(q){ return v.x0 < q[3] && v.x1 > q[4]; });
+    var way = (ways.length ? ways : WAYS)[Math.floor(Math.random()*(ways.length || WAYS.length))], back = Math.random() < .5, tr = track(back ? way[0].slice().reverse() : way[0]), at = lerp(way[1], way[2], Math.random());
+    // Somewhere out in the open it stops for a look round, or to nose at the sand.
+    cam = {c:c, g:c.getContext("2d"), pic:DesertFolk.picture(c.width, c.height), w:w, h:h, tr:tr, s:0, v:0, ph:0, yaw:null, low:0, look:0, t:0, step:"come", sh:1, shAt:-9, cov:null, covAt:null, stop:tr.len*(back ? 1 - at : at), left:7 + Math.random()*8, nose:Math.random() < .45};
+    c.style.opacity = "0";
+  }
+  function endCamel(){ if(cam){ cam.c.remove(); cam = null; camAt = 900 + Math.random()*1500; } }
+  function turnTo(a, b, m){ var d = b - a; while(d > Math.PI) d -= 2*Math.PI; while(d < -Math.PI) d += 2*Math.PI; return a + Math.max(-m, Math.min(m, d)); }
+  function covers(x, z, sx0, w){      // what nearer ground hides, column by column
+    var N = 22, out = [];
+    for(var i = 0; i <= N; i++){ var sx = sx0 + w*i/N, m = 1e9; for(var zz = 330; zz < z - 30; zz *= 1.055){ var y = A.HOR - (A.groundAt((sx - 800)/A.F*zz, zz) - A.CAMH)*A.F/zz; if(y < m) m = y; }
+      out.push(m); }
+    return out;
+  }
+  function stepCamel(dt){
+    var c = cam, vm = U*1.02, want = 0, at;
+    c.t += dt;
+    if(c.step !== "stay"){
+      var left = (c.step === "come" ? c.stop : c.tr.len) - c.s; want = c.step === "come" ? vm*clamp(left/22, .12, 1) : vm;
+      if(left < .6){ if(c.step === "go"){ endCamel(); return; } c.step = "stay"; }
+    }
+    c.v += clamp(want - c.v, -dt*22, dt*14); if(c.v < .3 && !want) c.v = 0;
+    c.s = Math.min(c.tr.len, c.s + c.v*dt); c.ph += c.v*dt/(STEP*U);
+    at = c.tr.at(c.s);
+    c.yaw = c.yaw == null ? at[2] : turnTo(c.yaw, at[2], dt*.7);
+    if(c.step === "stay" && c.v === 0){
+      c.left -= dt;
+      var dd = c.nose && c.left > 4 ? 1 : 0; c.low += clamp(dd - c.low, -dt/2.6, dt/3);
+      c.look += (.16*Math.sin(c.t*.8)*(1 - c.low) - c.look)*Math.min(1, dt*2);
+      if(c.left <= 0 && c.low === 0){ c.step = "go"; c.look = 0; }
+    }
+    // Draw it.
+    var x = at[0], z = at[1], gy = A.groundAt(x, z), S = [800 + A.F*x/z, A.HOR - (gy - A.CAMH)*A.F/z], px = U*A.F/z, k = c.c.width/c.w, ox = c.w*.5, oy = c.h*.80, g = c.g;
+    if(Math.abs(c.t - c.shAt) > .4){ c.shAt = c.t; var L = light().L, lit = 1, d = 14; for(var q = 0; q < 34 && lit > 0; q++){ var th = A.groundAt(x + L[0]*d, z + L[2]*d), py = gy + 22 + L[1]*d; if(py > 600) break; if(th > py + 4) lit = 0; else if(th > py - 4) lit = Math.min(lit, (py + 4 - th)/8); d *= 1.18; } c.shTo = lit; if(c.shAt < .5) c.sh = c.shTo; }
+    c.sh += (c.shTo - c.sh)*Math.min(1, dt*2);
+    var l = lightFor(z, c.sh);
+    // The shadow lies on the sand, and ends where that falls away faster than the light does.
+    var hl = Math.hypot(l.L[0], l.L[2]) || 1, on = 1; l.run = [[0, 1]];
+    for(var m = 1; m < 9; m++){ var rise = (A.groundAt(x - l.L[0]/hl*m*.7*U, z - l.L[2]/hl*m*.7*U) - gy)/U; on = Math.min(on, 1 - smooth(.45, 1, -rise/(m*.7)/(l.L[1]/hl))); l.run.push([rise, on]); }
+    c.pic.clear();
+    c.pic.put(DesertFolk.camel({ph:c.ph, walk:clamp(c.v/vm), drink:c.low, look:c.look, t:c.t}), ox*k, oy*k, px*k, c.yaw, (A.CAMH - gy)/z, l);
+    c.pic.done(g, l);
+    var sx0 = S[0] - ox, sy0 = S[1] - oy;
+    if(c.step !== "stay" || !c.cov){
+      if(!c.cov || Math.hypot(x - c.covAt[0], z - c.covAt[1]) > 3){ c.cov = covers(x, z, sx0, c.w); c.covAt = [x, z]; }
+    }
+    if(c.cov){
+      g.save(); g.globalCompositeOperation = "destination-out"; g.beginPath(); g.moveTo(0, c.c.height);
+      c.cov.forEach(function(y, i){ g.lineTo(c.w*i/22*k, Math.min(c.h + 2, y - sy0 + .6)*k); }); g.lineTo(c.c.width, c.c.height); g.closePath(); g.fill(); g.restore();
+    }
+    place(c.c, sx0, sy0); c.c.style.opacity = "1";
+  }
+
+  /* ---- the caravan ---- */
+  var van = null, vanAt = 600 + Math.random()*1800, skyl = null, vanAsked = false;
+  var MARCH = [[0, "walk"], [13, "rider"], [29.5, "load"], [46, "load"], [62, "rider"], [79, "load"], [95, "load"], [107, "walk"]], VS = 5.3;
+  function startVan(x){ var w = 148, h = 60, c = canvas(back.s, w, h, fine); van = {c:c, g:c.getContext("2d"), pic:DesertFolk.picture(c.width, c.height), w:w, h:h, x:x, d:0}; }
+  function stepVan(dt){
+    van.x -= VS*1.16*dt; van.d += VS*1.16*dt;
+    if(van.x < Math.max(0, ctx.view.x0) - 150){ van.c.remove(); van = null; vanAt = 2400 + Math.random()*3000; return; }
+    var any = MARCH.some(function(m){ var x = van.x + m[0]; return x > -16 && x < 1616 && !(skyl.hidden(x - 8) && skyl.hidden(x + 8)); });
+    van.c.style.visibility = any ? "" : "hidden"; if(!any) return;
+    var k = van.c.width/van.w, x0 = van.x - 14, ym = skyl.y(van.x + 50), y0 = ym - van.h*.55, l = lightFor(3600, .55); l.ft *= .62; l.ink = [60, 24, 24];
+    van.pic.clear();
+    MARCH.forEach(function(m, i){ var x = van.x + m[0], ph = van.d/(STEP*VS) + i*.37, o = m[1] === "walk" ? DesertFolk.walker({ph:ph}) : DesertFolk.camel({ph:ph, walk:1, drink:0, t:van.d*.15 + i, kit:m[1]}); van.pic.put(o, (x - x0)*k, (skyl.y(x) + .9 - y0)*k, VS*k*(i % 3 === 1 ? 1.04 : 1), Math.PI, .02, Object.assign({}, l, {sh:0})); });
+    van.pic.done(van.g, l);
+    place(van.c, x0, y0);
+  }
+
+  /* ---- keeping it all going, only while there's something to see ---- */
+  var raf = 0, lastT = 0, acc = 0, accV = 0;
+  function seen(){ return 1 - smooth(.52, .57, p); }     // the caravan: by day, and best of all at sunset
+  function busy(){ return cam || van; }
+  function frame(t){
+    raf = 0;
+    if(!ctx.alive) return;
+    if(!ctx.lively() || !busy()){ lastT = 0; return; }
+    var dt = lastT ? Math.min(.1, (t - lastT)/1000) : 0; lastT = t; acc += dt; accV += dt;
+    if(cam && acc >= (coarse ? .045 : .030)){ stepCamel(acc); acc = 0; } else if(!cam) acc = 0;
+    if(van && accV >= .065){ if(skyl) stepVan(accV); accV = 0; }
+    raf = requestAnimationFrame(frame);
+  }
+  function wake(){ if(!raf && ctx.alive && busy()) raf = requestAnimationFrame(frame); }
+  (function tend(){
+    ctx.later(function(){
+      if(ctx.lively()){
+        // The camel comes by every quarter to three quarters of an hour; a caravan, by daylight, more rarely.
+        if(!cam && (camAt -= 1) <= 0) startCamel();
+        if(seen() > .5 && !van && (vanAt -= 1) <= 0){
+          if(!vanAsked){ vanAsked = true; farCrests(ctx, function(s){ skyl = s; }); }
+          if(skyl) startVan(Math.min(1640, ctx.view.x1 + 20));
+        }else if(van && seen() <= 0){ van.c.remove(); van = null; }
+        wake();
+      }
+      tend();
+    }, 1000);
+  })();
+  return {
+    fit:fit,
+    camel:function(){ if(ctx.lively()){ startCamel(); wake(); } },
+    caravan:function(){ if(ctx.lively() && seen() > .5) farCrests(ctx, function(s){ skyl = s; var x = Math.min(1475, ctx.view.x1 - 60); while(s.hidden(x) && x > ctx.view.x0) x -= 8; if(!van) startVan(x); wake(); }); },
+    update:function(np, sandC){
+      p = np;
+      back.w.style.opacity = seen().toFixed(3); back.w.style.display = seen() > .004 ? "" : "none";
+      var dr = (.46*smooth(.03, .12, p) + .16)*(1 - .62*smooth(.48, .6, p)); drift.w.style.opacity = dr.toFixed(3);
+      if(!tint || Math.abs(tint[0] - sandC[0]) + Math.abs(tint[1] - sandC[1]) + Math.abs(tint[2] - sandC[2]) > 5){ tint = sandC.slice(); veils.forEach(function(v){ dye(v.c); }); }
+      veils.forEach(function(v){ if(ctx.motion) v.a.play(); else v.a.pause(); });
+      if(!ctx.motion){ endCamel(); if(van){ van.c.remove(); van = null; } }
+      wake();
+    },
+    destroy:function(){ cancelAnimationFrame(raf); veils.forEach(function(v){ v.a.cancel(); }); [back, drift, front].forEach(function(l){ l.w.remove(); }); }
+  };
+}
 function buildDunes(ctx){
   var svg = ctx.svg, R = rng(3301);
   var sky = ctx.grad("linearGradient", "sky", {x1:0, y1:0, x2:0, y2:1}, [{offset:0}, {offset:.3}, {offset:.53}]);
@@ -5321,9 +5690,9 @@ function buildDunes(ctx){
     if(mwCv) mwCv.style.opacity = smooth(.55, .82, p).toFixed(3);
     mwTurn.style.transform = "translate(" + lerp(430, 560, t).toFixed(1) + "px," + lerp(500, 330, t).toFixed(1) + "px) rotate(" + lerp(-16, -37, t).toFixed(2) + "deg)";
   }
-  // Thin cloud at dawn and sunset.
-  var clouds = makeClouds(ctx, [[260, 150, 460, 60, 0], [1150, 110, 520, 64, 1], [700, 230, 380, 50, 2], [1450, 250, 340, 46, 3]].map(function(wd){
-    return {x:wd[0], y:wd[1], w:wd[2], h:wd[3], kind:"wisp", seed:41 + wd[4], dur:600 + wd[4]*80};
+  // High, thin cloud: soft veils of it, best at dawn and sunset.
+  var clouds = makeClouds(ctx, [[300, 170, 820, 190, 0], [1180, 120, 900, 210, 1], [760, 292, 700, 120, 2], [1560, 300, 640, 110, 3]].map(function(wd){
+    return {x:wd[0], y:wd[1], w:wd[2], h:wd[3], kind:"veil", seed:41 + wd[4], dur:1150 + wd[4]*130};
   }));
   // The dunes.
   var land = artLand(ctx, dunesStage);
@@ -5353,28 +5722,17 @@ function buildDunes(ctx){
   })();
 
   var k = artScale(ctx);
-  var cache = artCacheFor(DUNES_SPEC, k), lastP = null, cur = null, blow = null;
-  function buildBlow(pts){
-    blow = makeClouds(ctx, pts.map(function(pt, n){
-      return {x:pt[0] - 4 + 85, y:pt[1] - 6, w:170, h:44, kind:"plume", seed:51 + n, rot:-9 - 3*(n % 2), breath:4.5 + n*.9};
-    }));
-    if(lastP != null) tintBlow(lastP);
-  }
-  function tintBlow(p){
-    if(!blow || !cur) return;
-    blow.tint(mix(cur.hor, [236, 186, 130], .6), mix(cur.mid, [196, 140, 96], .6));
-    blow.show(.2*smooth(.04, .12, p)*(1 - smooth(.4, .47, p)));
-    blow.motion(ctx.motion);
-  }
+  var cache = artCacheFor(DUNES_SPEC, k), lastP = null, cur = null;
+  // Blowing sand, a camel now and then, and rarely a caravan.
+  var life = ctx.thumb ? null : dunesLife(ctx, land.el);
   cache.listeners.push(function(){
     if(!ctx.alive) return false;
-    if(!blow && !ctx.thumb && cache.meta && cache.meta.crests) buildBlow(cache.meta.crests);
     if(lastP != null) land.show(cache, lastP);
   });
-  if(!ctx.thumb && cache.meta && cache.meta.crests) buildBlow(cache.meta.crests);
 
   return {
-    resize:function(){ clouds.fit(); mwFit(); if(blow) blow.fit(); },
+    resize:function(){ clouds.fit(); mwFit(); if(life) life.fit(); },
+    camel:function(){ if(life) life.camel(); }, caravan:function(){ if(life) life.caravan(); },
     update:function(p){
       lastP = p; pNow = p;
       var st = dunesStage(p);
@@ -5388,7 +5746,7 @@ function buildDunes(ctx){
       sunDisc.setAttribute("fill", css(mix(c.sun, WHITE, .6)));
       mwPose(p);
       clouds.tint(c.cloud, c.cshade); clouds.show(.85*(1 - .7*smooth(.5, .62, p))*(1 - .5*smooth(.12, .2, p)*(1 - smooth(.32, .42, p)))); clouds.motion(ctx.motion);
-      tintBlow(p);
+      if(life) life.update(p, mix(mix(c.hor, [236, 186, 130], .6), [96, 112, 150], smooth(.5, .62, p)));
     },
     tones:function(){
       var c = cur || keyed(DUNES_SKY, 0, ["top", "mid", "hor"]), st = dunesStage(lastP || 0);
@@ -5397,7 +5755,7 @@ function buildDunes(ctx){
       var fog = mix(la.fog, lb.fog, st.t).map(function(v){ return v*255; });
       return [c.top, c.mid, c.hor, mix(lit(la), lit(lb), st.t), fog];
     },
-    destroy:function(){ clouds.destroy(); if(blow) blow.destroy(); land.destroy(); mwWrap.remove(); artRelease(cache); }
+    destroy:function(){ clouds.destroy(); if(life) life.destroy(); land.destroy(); mwWrap.remove(); artRelease(cache); }
   };
 }
 
@@ -5406,7 +5764,7 @@ var DEFS = {
   valley:{name:"Valley", blurb:"The sun sets as you work, night falls, and it rises when you hit your goal.", time:true, sample:.44, still:.33, build:buildValley},
   countryside:{name:"Countryside", blurb:"A cottage garden under great old oaks: a misty dawn, the daisies opening, a bright summer day, then golden hour through the trees. At your goal a golden sunset, the windows lit and fireflies in the meadow.", sample:.72, still:.72, build:buildCountry},
   rain:{name:"Rain", blurb:"Light rain to start, a downpour by mid-goal, then it clears to a rainbow when you hit your goal.", sample:.95, still:.5, build:buildRain},
-  dunes:{name:"Dunes", blurb:"A sea of sand dunes: a cool dawn, a blazing noon and a fiery sunset, then night falls and the Milky Way rises over the dunes. At your goal its core blazes overhead, with shooting stars.", sample:.45, still:1, build:buildDunes},
+  dunes:{name:"Dunes", blurb:"A sea of sand dunes: a cool dawn, a blazing noon and a fiery sunset, then night falls and the Milky Way rises over the dunes. Now and then a camel wanders by. At your goal its core blazes overhead, with shooting stars.", sample:.45, still:1, build:buildDunes},
   winter:{name:"Winter", blurb:"An alpine village under a snowy massif: morning alpenglow, a bright afternoon, a pink sunset, then a moonlit snowy night as the windows light up. The northern lights come out at your goal.", sample:.05, still:.66, build:buildWinter}
 };
 
@@ -8783,6 +9141,7 @@ function dayPreviewAt(v){
   stepScene();
 }
 document.getElementById("scene-preview-open").addEventListener("click", function(){
+  ["camel", "caravan"].forEach(function(n){ document.getElementById("scene-preview-" + n).hidden = sceneId !== "dunes"; });
   if(!sceneInst) return;
   if(dlgSettings.open) dlgSettings.close();
   document.body.classList.add("daypreview");
@@ -8793,6 +9152,8 @@ document.getElementById("scene-preview-open").addEventListener("click", function
 });
 document.getElementById("in-scene-preview").addEventListener("input", function(){ dayPreviewAt(+this.value); });
 document.getElementById("scene-preview-done").addEventListener("click", function(){ dlgPreview.close(); });
+// (Dunes) Call up what otherwise comes by at random.
+["camel", "caravan"].forEach(function(n){ document.getElementById("scene-preview-" + n).addEventListener("click", function(){ if(sceneInst && sceneInst.call) sceneInst.call(n); }); });
 dlgPreview.addEventListener("close", function(){
   document.body.classList.remove("daypreview");
   scenePreview = null; sceneFadeNext = true; stepScene();
