@@ -1053,7 +1053,13 @@
   .scenecard[aria-pressed="true"] .nm{color:var(--focus-text);font-weight:600}
   .scenecard:focus-visible{outline:none}
   .scenecard:focus-visible .scthumb{outline:2.5px solid var(--ink);outline-offset:2px}
-  .field-col input[type=range]{width:100%;accent-color:var(--focus)}
+  /* Preview the day: the app steps aside and only the scene and a slim bar stay. */
+  body.daypreview .shell,body.daypreview .tabs{visibility:hidden}
+  #dlg-day-preview[open]{display:flex;align-items:center;gap:14px;position:fixed;inset:auto 0 max(22px,env(safe-area-inset-bottom));margin:0 auto;
+    width:min(460px,calc(100vw - 32px));max-width:none;padding:12px 18px;border-radius:999px;overflow:hidden}
+  #dlg-day-preview::backdrop{background:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+  #dlg-day-preview input{flex:1;min-width:0;margin:0;accent-color:var(--focus);outline:none}
+  #dlg-day-preview .pv{width:2.8em;text-align:right;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
 
   /* Daily goal reached: a small card and a burst of confetti (see celebrateGoal). */
   .cheer{position:fixed;left:50%;top:16%;z-index:120;transform:translate(-50%,-12px);opacity:0;pointer-events:none;
@@ -1330,8 +1336,8 @@
     <div class="field"><label for="in-blur">Frosted glass <span class="hint">(this device)</span></label>
       <select id="in-blur"><option value="auto">Auto</option><option value="on">On</option><option value="off">Off</option></select>
     </div>
-    <div class="field-col" id="f-scene-preview"><label for="in-scene-preview">Preview the day <span class="hint" id="scene-preview-val"></span></label>
-      <input type="range" id="in-scene-preview" min="0" max="1000" value="0">
+    <div class="field" id="f-scene-preview"><label for="scene-preview-open">Preview the day</label>
+      <button type="button" class="linklike" id="scene-preview-open">Open</button>
     </div>
   </div>
 
@@ -1350,6 +1356,14 @@
   <div class="dialog-actions">
     <button class="primary" id="set-save">Done</button>
   </div>
+</dialog>
+
+<!-- Preview the day: a slider at the foot of the window, with the app put
+     away so the whole scene shows. -->
+<dialog id="dlg-day-preview" aria-label="Preview the day">
+  <input type="range" id="in-scene-preview" min="0" max="1000" value="0" aria-label="Progress through the day">
+  <span class="pv" id="scene-preview-val"></span>
+  <button type="button" class="linklike" id="scene-preview-done">Done</button>
 </dialog>
 
 <dialog id="dlg-cats">
@@ -2757,6 +2771,7 @@ function chalet(g, x, y, w, side, light, o){
     for(k = 0; k <= 10; k++) g.fillRect(x - bw/2 + k*bw/10 - w*.004, by0 - wallH*.16, w*.008, wallH*.16);
     g.fillStyle = rgbs(shadeC(SNOW, .85, .6, light, hz)); g.fillRect(x - bw/2 - 2, by0 - wallH*.18, bw + 4, Math.max(1.4, wallH*.03));
   }
+  if(o.walls) o.walls();
   // The roof: the plane over the side, deep snow on it and along the gable edges.
   var ov = w*.17, fw = w*.14, len = Math.hypot(bx, by), fx = -bx/len*fw, fy = -by/len*fw;
   var eave = [cx + side*ov, yt + ov*.35], other = [cx === x1 ? x0 - ov : x1 + ov, yt + ov*.35];
@@ -2821,6 +2836,7 @@ function chapel(g, x, y, w, light, o){
   g.fillStyle = glass; g.beginPath(); g.arc(x, ay + rh*.62, w*.055, 0, Math.PI*2); g.fill();
   wins.push([[x - w*.04, ay + rh*.62 - w*.04], [x + w*.04, ay + rh*.62 - w*.04], [x + w*.04, ay + rh*.62 + w*.04], [x - w*.04, ay + rh*.62 + w*.04]]);
   pools.push([x, y + w*.07, w*.6, w*.1]);
+  if(o.walls) o.walls();
   // Roof.
   var ov = w*.12, fw = w*.1, len = Math.hypot(bx, by), fx = -bx/len*fw, fy = -by/len*fw;
   var P1 = [x + fx, ay + fy], P2 = [cx + ov + fx, yt + ov*.35 + fy], P3 = [cx + ov + bx*1.04, yt + ov*.35 + by*1.04], P4 = [x + bx*1.04, ay + by*1.04], O1 = [x0 - ov + fx, yt + ov*.35 + fy];
@@ -2888,6 +2904,7 @@ function barn(g, x, y, w, side, light, o){
   g.moveTo(dx0, y); g.lineTo(dx0 + dw/2, y - dh); g.moveTo(dx0 + dw/2, y); g.lineTo(dx0 + dw, y - dh); g.stroke();
   var wins = [];
   framedWin(g, [[x0 + w*.1, yt + wallH*.25], [x0 + w*.17, yt + wallH*.25], [x0 + w*.17, yt + wallH*.5], [x0 + w*.1, yt + wallH*.5]], rgbs(shadeC(FRAME, frontLit, .5, light, hz)), glassC(light, hz), wins);
+  if(o.walls) o.walls();
   // Roof: the front plane runs from the eave up and back to the ridge.
   var ov = w*.06, snowT = w*.05;
   var eL = [x0 - ov, yt + 2], eR = [x1 + ov, yt + 2], rR = [x1 + ov + bx/2, yt + by/2 - rh], rL = [x0 - ov + bx/2, yt + by/2 - rh];
@@ -2969,8 +2986,96 @@ function fence(g, pts, light){
     g.beginPath(); g.ellipse(p[0], p[1] + 1, 5*s, 2.2*s, 0, 0, Math.PI*2); g.fill();
   });
 }
+// The village: depth-sorted so nearer things overlap farther ones.
+function village(){
+  var items = [];
+  function house(kind, hx, hy, w, side, o){ items.push({y:hy, x:hx, w:w, h:w*.9, kind:kind, side:side, o:o}); }
+  function tree(tx, ty, th, hz, seed){ items.push({y:ty, x:tx, w:th*.5, h:th, kind:"tree", o:{seed:seed, haze:hz}}); }
+  function lamp(t){
+    var pp = pathAt(t), wd = pathW(t);
+    items.push({y:pp[1] + 2, x:pp[0] - wd - 12*(.4 + t), w:6, h:50*(.35 + .85*t), kind:"lamp", s:.38 + .9*t});
+  }
+  // Far row.
+  house("chalet", 512, 662, 62, 1, {haze:.34, seed:11, low:true, door:true});
+  house("chalet", 640, 660, 56, 1, {haze:.36, seed:12, tall:true, plaster:true, balcony:false});
+  house("chapel", 812, 662, 72, 0, {haze:.3, seed:13});
+  house("chalet", 958, 656, 54, -1, {haze:.38, seed:14, wood:WOOD3});
+  house("chalet", 1150, 664, 60, -1, {haze:.36, seed:15, low:true});
+  tree(700, 668, 104, .3, 21); tree(898, 662, 120, .32, 22); tree(1062, 668, 96, .32, 23); tree(445, 690, 140, .24, 24);
+  // Middle.
+  house("chalet", 596, 696, 88, 1, {haze:.2, seed:16, low:true, door:true, wood:WOOD3});
+  house("barn", 1035, 706, 150, 1, {haze:.16, seed:17});
+  tree(1222, 716, 150, .14, 25); tree(735, 712, 130, .18, 26);
+  // Near.
+  house("chalet", 330, 716, 178, 1, {haze:.07, seed:18});
+  house("chalet", 1360, 746, 194, -1, {haze:.06, seed:19, plaster:true});
+  tree(176, 730, 252, .06, 27); tree(560, 752, 205, .07, 28); tree(1522, 772, 330, .04, 30);
+  [.24, .46, .66].forEach(lamp);
+  items.sort(function(a, b){ return a.y - b.y; });
+  return items;
+}
+function drawItem(g, it, light, o){
+  o = o || it.o;
+  if(it.kind === "tree") spruce(g, it.x, it.y, it.h, light, {seed:it.o.seed, snow:1, haze:it.o.haze});
+  else if(it.kind === "chalet") return chalet(g, it.x, it.y, it.w, it.side, light, o);
+  else if(it.kind === "chapel") return chapel(g, it.x, it.y, it.w, light, o);
+  else if(it.kind === "barn") return barn(g, it.x, it.y, it.w, it.side, light, o);
+  return null;
+}
+// The big spruces framing the view: [x, y, height, seed].
+var FRAMING = [[36, 912, 640, 31], [165, 906, 460, 32], [1590, 914, 690, 33], [1455, 910, 470, 34]];
+function framing(g, light){ FRAMING.forEach(function(t){ spruce(g, t[0], t[1], t[2], light, {seed:t[3], snow:1, haze:0}); }); }
+
+/* The light in the village's windows, one entry per house: {x, y, w, h,
+   steady, flick} (images, in scene units). It's added live over the painting,
+   so anything standing in front of a window has to be cut out of its light:
+   the house's own roof, nearer houses and trees, the framing spruces. Goes
+   from the nearest thing back, keeping the outline of all that's in front.
+   flick(k, n): whether window n of house k flickers. */
+function windowLights(k, light, flick){
+  var Y0 = 430, Y1 = 800, list = [], items = village(), hn = 0;
+  function layer(w, h, x, y){
+    var c = document.createElement("canvas"); c.width = Math.ceil(w*k); c.height = Math.ceil(h*k);
+    var g = c.getContext("2d", {willReadFrequently:true}); g.setTransform(k, 0, 0, k, -x*k, -y*k);
+    return g;
+  }
+  function wipe(g){ g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, g.canvas.width, g.canvas.height); g.restore(); }
+  var front = layer(1600, Y1 - Y0, 0, Y0), own = layer(1600, Y1 - Y0, 0, Y0);
+  framing(front, light);
+  items.forEach(function(it){ if(it.o && it.kind !== "tree") it.n = hn++; });
+  for(var i = items.length - 1; i >= 0; i--){
+    var it = items[i];
+    if(it.n != null){
+      // What of the house itself lies over its walls: the roof, snow, icicles.
+      var o = {}; for(var q in it.o) o[q] = it.o[q];
+      o.walls = function(){ wipe(own); };
+      wipe(own);
+      var wins = drawItem(own, it, light, o).wins, R = Math.max(8, it.w*.26), x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+      wins.forEach(function(w){ w.forEach(function(c){ x0 = Math.min(x0, c[0]); y0 = Math.min(y0, c[1]); x1 = Math.max(x1, c[0]); y1 = Math.max(y1, c[1]); }); });
+      x0 = Math.floor(x0 - R); y0 = Math.floor(y0 - R); x1 = Math.ceil(x1 + R); y1 = Math.ceil(y1 + R);
+      var res = {x:x0, y:y0, w:x1 - x0, h:y1 - y0};
+      [false, true].forEach(function(fl){
+        var g = layer(res.w, res.h, x0, y0), any = false;
+        if(!fl) wins.forEach(function(w){
+          var cx = (w[0][0] + w[2][0])/2, cy = (w[0][1] + w[2][1])/2, gr = g.createRadialGradient(cx, cy, 0, cx, cy, R);
+          gr.addColorStop(0, "rgba(255,200,112,.55)"); gr.addColorStop(1, "rgba(255,154,60,0)");
+          g.fillStyle = gr; g.fillRect(cx - R, cy - R, 2*R, 2*R);
+        });
+        wins.forEach(function(w, n){ if(flick(it.n, n) === fl){ P(g, w, "#ffcf78"); any = true; } });
+        if(!any && fl) return;
+        g.globalCompositeOperation = "destination-out";
+        [own, front].forEach(function(m){ g.drawImage(m.canvas, 0, Y0, m.canvas.width/k, m.canvas.height/k); });
+        res[fl ? "flick" : "steady"] = g.canvas.toDataURL();
+      });
+      list[it.n] = res;
+    }
+    if(it.kind === "lamp") lanternPost(front, it.x, it.y, it.s, light, 0);
+    else drawItem(front, it, light);
+  }
+  return list;
+}
 function paintScene(g, light){
-  var out = {wins:[], smoke:[], lamps:[]}, r = mulberry(77), x, k;
+  var out = {smoke:[], lamps:[]}, r = mulberry(77), x, k;
   var night = !!light.night;
   // The village's snowfield.
   var grd = g.createLinearGradient(0, 590, 0, 900);
@@ -3012,42 +3117,14 @@ function paintScene(g, light){
   function belowFront(){ g.moveTo(-20, 900); for(var xx = -20; xx <= 1620; xx += 10) g.lineTo(xx, frontY(xx)); g.lineTo(1620, 900); g.closePath(); }
   pathFill(aboveFront);
 
-  // The village: depth-sorted so nearer things overlap farther ones.
-  var items = [];
-  function house(kind, hx, hy, w, side, o){ items.push({y:hy, x:hx, w:w, h:w*.9, kind:kind, side:side, o:o}); }
-  function tree(tx, ty, th, hz, seed){ items.push({y:ty, x:tx, w:th*.5, h:th, kind:"tree", o:{seed:seed, haze:hz}}); }
-  function lamp(t){
-    var pp = pathAt(t), wd = pathW(t);
-    items.push({y:pp[1] + 2, x:pp[0] - wd - 12*(.4 + t), w:6, h:50*(.35 + .85*t), kind:"lamp", s:.38 + .9*t});
-  }
-  // Far row.
-  house("chalet", 512, 662, 62, 1, {haze:.34, seed:11, low:true, door:true});
-  house("chalet", 640, 660, 56, 1, {haze:.36, seed:12, tall:true, plaster:true, balcony:false});
-  house("chapel", 812, 662, 72, 0, {haze:.3, seed:13});
-  house("chalet", 958, 656, 54, -1, {haze:.38, seed:14, wood:WOOD3});
-  house("chalet", 1150, 664, 60, -1, {haze:.36, seed:15, low:true});
-  tree(700, 668, 104, .3, 21); tree(898, 662, 120, .32, 22); tree(1062, 668, 96, .32, 23); tree(445, 690, 140, .24, 24);
-  // Middle.
-  house("chalet", 596, 696, 88, 1, {haze:.2, seed:16, low:true, door:true, wood:WOOD3});
-  house("barn", 1035, 706, 150, 1, {haze:.16, seed:17});
-  tree(1222, 716, 150, .14, 25); tree(735, 712, 130, .18, 26);
-  // Near.
-  house("chalet", 330, 716, 178, 1, {haze:.07, seed:18});
-  house("chalet", 1360, 746, 194, -1, {haze:.06, seed:19, plaster:true});
-  tree(176, 730, 252, .06, 27); tree(560, 752, 205, .07, 28); tree(1522, 772, 330, .04, 30);
-  [.24, .46, .66].forEach(lamp);
-  items.sort(function(a, b){ return a.y - b.y; });
+  var items = village();
   // Their shadows on the snow first, then the things themselves.
   softly(g, .2, function(o){ items.forEach(function(it){ if(it.kind !== "lamp") throwShadow(o, it.x + (it.kind === "tree" ? 0 : it.w*.35), it.y, it.w, it.h*(it.kind === "tree" ? 1 : .6), light); }); });
   items.forEach(function(it){
-    var res = null;
-    if(it.kind === "tree") spruce(g, it.x, it.y, it.h, light, {seed:it.o.seed, snow:1, haze:it.o.haze});
-    else if(it.kind === "chalet") res = chalet(g, it.x, it.y, it.w, it.side, light, it.o);
-    else if(it.kind === "chapel") res = chapel(g, it.x, it.y, it.w, light, it.o);
-    else if(it.kind === "barn") res = barn(g, it.x, it.y, it.w, it.side, light, it.o);
-    else if(it.kind === "lamp"){ var lp = lanternPost(g, it.x, it.y, it.s, light, 0); out.lamps.push(lp); if(night) lightPool(g, lp[0] + 6*it.s, lp[3] + 4*it.s, 80*it.s, 20*it.s, .85); }
+    var res = drawItem(g, it, light);
+    if(it.kind === "lamp"){ var lp = lanternPost(g, it.x, it.y, it.s, light, 0); out.lamps.push(lp); if(night) lightPool(g, lp[0] + 6*it.s, lp[3] + 4*it.s, 80*it.s, 20*it.s, .85); }
     if(res){
-      out.wins.push({wins:res.wins, w:it.w}); if(res.smoke) out.smoke.push(res.smoke);
+      if(res.smoke) out.smoke.push(res.smoke);
       if(night) res.pools.forEach(function(pl){ lightPool(g, pl[0], pl[1], pl[2], pl[3], .8*(1 - (it.o.haze || 0)*1.2)); });
     }
   });
@@ -3095,8 +3172,8 @@ function paintScene(g, light){
   [[112, 826, 62, 22], [186, 842, 44, 16]].forEach(function(e){ g.beginPath(); g.ellipse(e[0], e[1], e[2], e[3], 0, 0, Math.PI*2); g.fill(); });
   shrub(g, 300, 866, 1.15, light, 5); shrub(g, 380, 878, .85, light, 6); shrub(g, 742, 884, 1, light, 7); shrub(g, 1180, 894, 1.2, light, 8);
   // Big framing spruces, with their shadows.
-  softly(g, .12, function(o){ [[36, 912, 640, 31], [165, 906, 460, 32], [1590, 914, 690, 33], [1455, 910, 470, 34]].forEach(function(t){ throwShadow(o, t[0], t[1], t[2]*.5, t[2], light); }); });
-  [[36, 912, 640, 31], [165, 906, 460, 32], [1590, 914, 690, 33], [1455, 910, 470, 34]].forEach(function(t){ spruce(g, t[0], t[1], t[2], light, {seed:t[3], snow:1, haze:0}); });
+  softly(g, .12, function(o){ FRAMING.forEach(function(t){ throwShadow(o, t[0], t[1], t[2]*.5, t[2], light); }); });
+  framing(g, light);
   return out;
 }
 
@@ -3114,7 +3191,7 @@ function peaks(g){
   list.sort(function(a, b){ return a[1] - b[1]; });
   return list.slice(0, 4);
 }
-return {terrainGrid:terrainGrid, shadows:shadows, paintTerrain:paintTerrain, smoothColumns:smoothColumns, paintScene:paintScene, shadeC:shadeC, peaks:peaks, frontY:frontY, perlin:perlin, rgbs:rgbs, mulberry:mulberry, P:P, mixc:mixc, lerpP:lerpP, softly:softly};
+return {terrainGrid:terrainGrid, shadows:shadows, paintTerrain:paintTerrain, smoothColumns:smoothColumns, paintScene:paintScene, windowLights:windowLights, shadeC:shadeC, peaks:peaks, frontY:frontY, perlin:perlin, rgbs:rgbs, mulberry:mulberry, P:P, mixc:mixc, lerpP:lerpP, softly:softly};
 })();
 
 // The light at each stage of the day: morning, afternoon, sunset, a moonlit
@@ -3322,7 +3399,7 @@ var WINTER_SPEC = {id:"winter", ver:WINTER_ART_VERSION, n:WINTER_LIGHTS.length,
           cx.setTransform(c.k, 0, 0, c.k, 0, 0);
           var out = null;
           try{ out = WinterArt.paintScene(cx, light); }catch(e){}
-          done({out:out || {wins:[], smoke:[], lamps:[]}, peaks:c.peaks});
+          done({out:out || {smoke:[], lamps:[]}, peaks:c.peaks});
         }, 0);
       }, 0);
     })();
@@ -3333,7 +3410,6 @@ function buildWinter(ctx){
   var sky = ctx.grad("linearGradient", "sky", {x1:0, y1:0, x2:0, y2:1}, [{offset:0}, {offset:.62}, {offset:1}]);
   var sunG = ctx.grad("radialGradient", "sunglow", null, [{offset:0, "stop-opacity":.7}, {offset:.3, "stop-opacity":.22}, {offset:1, "stop-opacity":0}]);
   ctx.grad("radialGradient", "moonglow", null, [{offset:0, "stop-color":"#e6ecff", "stop-opacity":.45}, {offset:1, "stop-color":"#e6ecff", "stop-opacity":0}]);
-  ctx.grad("radialGradient", "win", null, [{offset:0, "stop-color":"#ffc870", "stop-opacity":.55}, {offset:1, "stop-color":"#ff9a3c", "stop-opacity":0}]);
   ctx.grad("radialGradient", "lamp", null, [{offset:0, "stop-color":"#fff2c8", "stop-opacity":.95}, {offset:.18, "stop-color":"#ffd27f", "stop-opacity":.6}, {offset:1, "stop-color":"#ff9a3c", "stop-opacity":0}]);
   ctx.grad("radialGradient", "puff", null, [{offset:0, "stop-color":"#fff", "stop-opacity":.9}, {offset:.55, "stop-color":"#fff", "stop-opacity":.35}, {offset:1, "stop-color":"#fff", "stop-opacity":0}]);
   ctx.grad("linearGradient", "shoot", {x1:0, y1:0, x2:1, y2:0}, [{offset:0, "stop-color":"#fff", "stop-opacity":0}, {offset:1, "stop-color":"#fff", "stop-opacity":1}]);
@@ -3387,25 +3463,32 @@ function buildWinter(ctx){
   var mistR = el("g", {"class":"sway"}, front); mistR.style.animationDuration = "36s";
   el("rect", {x:-250, y:555, width:2100, height:90, fill:ctx.url("mist")}, mistR);
   var sparkG = el("g", null, front), smokeG = el("g", null, front), lightsG = el("g", null, front);
-  var houses = [], lamps = [], overlayBuilt = false, driftBuilt = false;
+  var houses = [], lamps = [], overlayBuilt = false, driftBuilt = false, winsBuilt = false;
   function applyLights(p){
+    if(!winsBuilt && overlayBuilt && p > .36){ winsBuilt = true; setTimeout(buildWindows, 0); }
     houses.forEach(function(hs){ var on = smooth(hs.th, hs.th + .03, p).toFixed(3); hs.nodes.forEach(function(n){ n.setAttribute("opacity", on); }); });
     lamps.forEach(function(lp){ lp.setAttribute("opacity", smooth(.4, .44, p).toFixed(3)); });
   }
-  function buildOverlay(out){
-    overlayBuilt = true;
-    out.wins.forEach(function(hw, k){
+  // The windows, each house lighting up at its own moment. The same images
+  // serve every mount at this resolution.
+  function buildWindows(){
+    if(!ctx.alive) return;
+    if(!cache.lit) try{ cache.lit = WinterArt.windowLights(cache.k, WINTER_LIGHTS[3], function(k, n){ return (k*3 + n) % 5 === 0; }); }catch(e){ return; }
+    cache.lit.forEach(function(hw, k){
       var hs = {th:.38 + ((k*5) % 8)/8*.22, nodes:[]};
-      hw.wins.forEach(function(q, n){
-        var cxw = (q[0][0] + q[2][0])/2, cyw = (q[0][1] + q[2][1])/2;
-        hs.nodes.push(el("circle", {cx:f1(cxw), cy:f1(cyw), r:f1(Math.max(8, hw.w*.26)), fill:ctx.url("win"), opacity:0}, lightsG));
-        // A few windows flicker gently, like a fire or a candle inside.
-        var wrap = el("g", null, lightsG);
-        if((k*3 + n) % 5 === 0){ wrap.setAttribute("class", "flick"); wrap.style.animationDuration = (4 + ((k + n) % 4)*1.7) + "s"; wrap.style.animationDelay = (-n*1.3) + "s"; }
-        hs.nodes.push(el("path", {d:line(q) + "Z", fill:"#ffcf78", opacity:0}, wrap));
-      });
+      function img(src, parent){ var at = {x:hw.x, y:hw.y, width:hw.w, height:hw.h, preserveAspectRatio:"none", opacity:0}, n = el("image", at, parent); n.setAttribute("href", src); hs.nodes.push(n); }
+      img(hw.steady, lightsG);
+      // A few windows flicker gently, like a fire or a candle inside.
+      if(hw.flick){
+        var wrap = el("g", {"class":"flick"}, lightsG); wrap.style.animationDuration = (4 + (k % 4)*1.7) + "s"; wrap.style.animationDelay = (-k*1.3) + "s";
+        img(hw.flick, wrap);
+      }
       houses.push(hs);
     });
+    applyLights(lastP);
+  }
+  function buildOverlay(out){
+    overlayBuilt = true;
     (out.lamps || []).forEach(function(l, n){
       var g = el("g", {opacity:0}, lightsG);
       var wrap = el("g", {"class":"flick"}, g); wrap.style.animationDuration = (6 + n*1.9) + "s";
@@ -6424,7 +6507,7 @@ function cycleTheme(){
 var sceneInst = null, sceneId = "none";
 var sceneShown = null,     // the progress the scene is showing now
     sceneDrop = null,      // {from, to} while winding back
-    scenePreview = null,   // the Settings preview slider overrides while dragged
+    scenePreview = null,   // where the "Preview the day" slider is, while it's open
     sceneTimer = 0, sceneLast = 0, glassKey = "", glassSet = {},
     sceneFadeNext = false;   // the next step dissolves in (a setting just changed)
 var SCENE_BACK_MS = 3*60*1000;
@@ -6629,7 +6712,7 @@ function renderSceneGallery(){
   var timeOk = live && Scenes.supportsTime(cur);
   lock("f-scene-drive", "in-scene-drive", !timeOk || stat);
   document.getElementById("f-scene-preview").hidden = !DEV_PREVIEW;   // dev-only: never takes space in the app
-  document.getElementById("f-scene-preview").classList.toggle("off", !has);
+  lock("f-scene-preview", "scene-preview-open", !has);
   var drive = state.settings.sceneDrive || "goal";
   document.getElementById("in-scene-drive").value = (drive === "time" && timeOk) ? "time" : "goal";
   document.getElementById("in-scene-motion").checked = state.settings.sceneMotion !== false;
@@ -6637,9 +6720,6 @@ function renderSceneGallery(){
   document.getElementById("in-scene-clock").value = state.settings.sceneClock === "regular" ? "regular" : "minimal";
   lock("f-scene-clock", "in-scene-clock", !has);
   lock("f-scene-motion", "in-scene-motion", !has);
-  var pv = document.getElementById("in-scene-preview");
-  if(scenePreview === null) pv.value = Math.round((sceneShown || 0)*1000);
-  document.getElementById("scene-preview-val").textContent = Math.round(pv.value/10) + "%";
 }
 
 /* ---------- clock rendering ---------- */
@@ -8324,14 +8404,28 @@ document.getElementById("in-scene-motion").addEventListener("change", function()
   state.settings.sceneMotion = document.getElementById("in-scene-motion").checked;
   save(true); stepScene();
 });
-document.getElementById("in-scene-preview").addEventListener("input", function(){
-  scenePreview = document.getElementById("in-scene-preview").value/1000;
-  document.getElementById("scene-preview-val").textContent = Math.round(scenePreview*100) + "%";
+// Preview the day: Settings closes and the app steps aside, so the whole scene
+// shows above the slider. Done (or Esc) goes back to the real progress.
+var dlgPreview = document.getElementById("dlg-day-preview");
+function dayPreviewAt(v){
+  scenePreview = v/1000;
+  document.getElementById("scene-preview-val").textContent = Math.round(v/10) + "%";
   stepScene();
+}
+document.getElementById("scene-preview-open").addEventListener("click", function(){
+  if(!sceneInst) return;
+  if(dlgSettings.open) dlgSettings.close();
+  document.body.classList.add("daypreview");
+  var r = document.getElementById("in-scene-preview");
+  r.value = Math.round((sceneShown || 0)*1000);
+  dlgPreview.showModal();
+  dayPreviewAt(+r.value);
 });
-// Previewing is only while the dialog is open: closing it goes back to the real progress.
-dlgSettings.addEventListener("close", function(){
-  if(scenePreview !== null){ scenePreview = null; stepScene(); }
+document.getElementById("in-scene-preview").addEventListener("input", function(){ dayPreviewAt(+this.value); });
+document.getElementById("scene-preview-done").addEventListener("click", function(){ dlgPreview.close(); });
+dlgPreview.addEventListener("close", function(){
+  document.body.classList.remove("daypreview");
+  scenePreview = null; sceneFadeNext = true; stepScene();
 });
 
 document.getElementById("in-tod").addEventListener("change", function(){
