@@ -153,8 +153,8 @@
   #lb-body > *{flex:none}
   #lb-body > .lblist{flex:0 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;margin-right:-14px;padding-right:14px;
     --up:0px;--dn:0px;-webkit-mask-image:linear-gradient(#0000,#000 var(--up),#000 calc(100% - var(--dn)),#0000);mask-image:linear-gradient(#0000,#000 var(--up),#000 calc(100% - var(--dn)),#0000)}
-  .lblist.up{--up:22px}
-  .lblist.dn{--dn:22px}
+  #lb-body > .lblist.up{--up:22px}
+  #lb-body > .lblist.dn{--dn:22px}
   .lbrow{display:grid;grid-template-columns:18px minmax(0,1fr) minmax(54px,36%) 58px;grid-template-areas:"rk nm bar v";
     align-items:center;column-gap:10px;row-gap:5px;padding:6px 0;font-size:14px}
   .lbrow .rk{grid-area:rk;color:var(--muted);font-variant-numeric:tabular-nums;text-align:right;font-size:13px}
@@ -162,6 +162,11 @@
   .lbrow.me .nm{font-weight:600}
   .lbrow .v{grid-area:v}
   .lbrow .bar{grid-area:bar;height:8px;border-radius:4px;background:color-mix(in srgb,var(--ink) 9%,transparent);overflow:hidden}
+  /* In a wide card, more than a few names go in two columns. */
+  @container (min-width:520px){
+    .lblist.two{display:grid;grid-template-rows:repeat(var(--half),auto);grid-auto-flow:column;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:28px}
+    .lblist.two .lbrow{grid-template-columns:18px minmax(0,1fr) minmax(54px,32%) 40px}
+  }
   /* In a narrow column the bar goes under the name. */
   @container (max-width:300px){
     .lbrow{grid-template-columns:18px minmax(0,1fr) auto;grid-template-areas:"rk nm v" ". bar bar"}
@@ -374,11 +379,10 @@
   .stat .trend.up{color:var(--focus-text)}
   .stat .trend.down{color:var(--warn-text)}
   .stat .trend.flat{color:var(--muted);font-weight:500}
-  /* With the friends card showing, the stats shrink to four slim rows (name on
-     the left, hours on the right) so the leaderboard gets the room. Portrait
-     tablets keep their one-line strip, which is already short (this query is
-     everything except the portrait-tablet one further down). */
-  @media (max-width:599px), (max-height:599px), (min-width:760px) and (min-aspect-ratio:801/1000){
+  /* With the friends card showing, the stats shrink to four slim rows on phones
+     (name on the left, hours on the right) so the leaderboard gets the room.
+     Bigger screens put them on one line instead (see "the hours on one line"). */
+  @media (max-width:599px), (max-height:599px){
     #page-overview.on.has-lb .statgrid{grid-template-columns:1fr;grid-template-rows:none;gap:0;flex:none;
       background:none;border:none;border-radius:0;overflow:visible}
     #page-overview.on.has-lb .stat{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"l n" "t t";
@@ -400,9 +404,9 @@
     padding:5px 14px;border-radius:999px;border:1px solid var(--line);background:var(--surface);
     box-shadow:0 2px 6px -2px rgba(0,0,0,.3);transition:transform .15s, box-shadow .15s}
   .calhead .month:hover{transform:translateY(-1px);box-shadow:0 4px 10px -3px rgba(0,0,0,.35)}
-  .dow{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-bottom:8px}
+  .dow{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-bottom:8px}
   .dow span{text-align:center;font-size:12px;color:var(--muted)}
-  .grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+  .grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
   .day{
     position:relative;
     aspect-ratio:1/1;border:1px solid var(--line);border-radius:6px;background:var(--surface);
@@ -777,6 +781,31 @@
     #page-overview.on .stat{display:flex;flex-direction:column;justify-content:center;padding:14px 18px;overflow:hidden}
     #page-overview.on .stat .n{font-size:22px}
     #page-overview.on .stat .l{font-size:12.5px;margin-top:3px}
+
+    /* With friends: the hours on one line across the top, so the leaderboard
+       gets the height. The heading stays for screen readers. */
+    #page-overview.on.has-lb > #statcard{flex:none;display:block;padding:0 6px;container-type:inline-size}
+    #page-overview.on.has-lb #statcard h2{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+    #page-overview.on.has-lb .statgrid{display:flex;align-items:center;height:100%;min-height:46px;gap:0;background:none;border:none;border-radius:0;overflow:visible}
+    #page-overview.on.has-lb .stat{flex:1 1 auto;display:flex;flex-direction:row;align-items:baseline;justify-content:center;gap:9px;padding:0 12px;
+      background:none;border-left:1px solid var(--line);overflow:visible;white-space:nowrap}
+    #page-overview.on.has-lb .stat:first-child{border-left:none}
+    #page-overview.on.has-lb .stat .l{order:-1;margin:0;font-size:13px}
+    #page-overview.on.has-lb .stat .n{font-size:17px}
+    #page-overview.on.has-lb .stat .trend{margin:0;font-size:11px}
+    @container (max-width:760px){ #page-overview.on.has-lb .stat .trend span{display:none} }
+    /* The streak sits beside them; without one, the hours take the row. */
+    #page-overview.on.has-lb #ov-header{flex-wrap:nowrap;gap:8px}
+    #page-overview.on.has-lb #ov-header .ovpill{flex:1 1 auto;padding-top:8px;padding-bottom:8px}
+    #page-overview.on.has-lb #ov-header.two .ovpill{padding-left:10px;padding-right:10px;gap:7px;font-size:13px}
+    #page-overview.on.has-lb #ov-header.two #streak-pill .ovpill-main{display:none}
+    #page-overview.on.has-lb #ov-header[hidden] ~ #statcard{grid-column:1/-1}
+    /* Narrow: the name goes under its number. */
+    @container (max-width:620px){
+      #page-overview.on.has-lb .stat{display:grid;grid-template-columns:auto auto;justify-content:center;align-items:baseline;gap:0 7px;padding:8px 10px}
+      #page-overview.on.has-lb .stat .l{order:1;grid-column:1/-1;font-size:12px}
+      #page-overview.on.has-lb .stat .trend{grid-row:1;grid-column:2}
+    }
   }
 
   /* ---- landscape tablet / desktop: clock beside its sidebar ---- */
@@ -794,7 +823,9 @@
       grid-template-areas:"cd cd" "stats cal" "lb cal" "foot foot";column-gap:24px;align-items:stretch;
     }
     #page-overview.on > #lbcard{grid-area:lb;margin-top:16px;min-height:0}
-    #page-overview.on.has-lb{grid-template-rows:auto auto 1fr auto}
+    #page-overview.on.has-lb{grid-template-areas:"cd stats" "lb cal" "foot foot";grid-template-rows:auto 1fr auto}
+    #page-overview.on.has-lb > #statcard{margin-bottom:16px}
+    #page-overview.on.has-lb > #lbcard{margin-top:0}
     #page-overview.on #ov-header{grid-area:cd;margin:0 0 16px}
     #page-overview.on > #statcard{grid-area:stats;margin-top:0;min-height:0;display:flex;flex-direction:column}
     #page-overview.on #calcard{grid-area:cal;margin-top:0}
@@ -814,6 +845,22 @@
     #calcard .day{aspect-ratio:auto}
     #calcard .day.today,#calcard .day.today:not(.blank):hover{transform:translateY(-3px) scale(1.03)}
     #calcard .breakdown{grid-area:bd;margin-top:0;border-top:none;padding-top:0;min-height:0;display:flex;flex-direction:column;justify-content:center}
+  }
+
+  @media (min-width:760px) and (max-width:979px) and (min-height:600px) and (min-aspect-ratio:801/1000){
+    #page-overview.on{column-gap:16px}
+    #calcard{grid-template-columns:minmax(0,3fr) minmax(170px,2fr);column-gap:18px;padding:16px}
+    #calcard .dow,#calcard .grid{gap:4px}
+    #calcard .day{padding:0}
+  }
+
+  /* Short windows (most laptops): slimmer rows, so more friends fit. */
+  @media (min-width:760px) and (min-height:600px) and (max-height:899px) and (min-aspect-ratio:801/1000){
+    #lbcard{padding:15px 16px}
+    #lbcard .card-head{margin-bottom:6px}
+    #lbcard h2{font-size:11px;letter-spacing:.01em}
+    .lbrow{padding:4px 0;row-gap:4px;font-size:13.5px}
+    .lbfoot{margin-top:6px;gap:2px;font-size:12px}
   }
 
   /* ---- portrait tablet: everything stacked full-width ----
@@ -843,16 +890,29 @@
 
     #page-overview.on{display:flex;flex-direction:column;gap:16px}
     #page-overview.on #ov-header{margin:0}
+    /* With friends: the streak beside the hours, as on wider screens. */
+    #page-overview.on.has-lb{display:grid;grid-template-columns:220px minmax(0,1fr);grid-template-rows:auto fit-content(31%) minmax(0,1fr) auto;
+      grid-template-areas:"cd stats" "lb lb" "cal cal" "foot foot";gap:14px}
+    #page-overview.on.has-lb #ov-header{grid-area:cd}
+    #page-overview.on.has-lb > #statcard{grid-area:stats}
+    #page-overview.on.has-lb > #lbcard{grid-area:lb;min-height:0;max-height:none}
+    #page-overview.on.has-lb > #calcard{grid-area:cal}
+    #page-overview.on.has-lb > .footer{grid-area:foot;margin-top:0}
     #page-overview.on > #statcard{flex:none;margin-top:0}
-    #page-overview.on > #lbcard{flex:none;margin-top:0;max-height:34dvh}
+    #page-overview.on > #lbcard{flex:none;margin-top:0;max-height:34dvh;padding:15px 20px}
+    #lbcard .card-head{margin-bottom:8px}
     #page-overview.on .statgrid{grid-template-columns:repeat(4,minmax(0,1fr));gap:1px}
-    #page-overview.on #calcard{flex:1;min-height:0;margin-top:0;display:flex;flex-direction:column}
+    #page-overview.on #calcard{flex:1;min-height:0;margin-top:0;display:flex;flex-direction:column;padding:16px 20px}
     #page-overview.on .footer{flex:none}
-    #calcard .grid{grid-template-columns:repeat(7,1fr);grid-auto-rows:1fr;flex:1;min-height:0;gap:8px}
+    #calcard .grid{grid-auto-rows:minmax(32px,1fr);flex:1 0 auto;gap:8px}
     #calcard .dow{gap:8px;margin-bottom:14px}
     #calcard .day{aspect-ratio:auto}
     #calcard .day.today,#calcard .day.today:not(.blank):hover{transform:translateY(-3px) scale(1.03)}
-    #calcard .breakdown{margin-top:14px;flex:none}
+    /* Two categories to a row; with a great many, they scroll. */
+    #calcard .breakdown{margin-top:14px;flex:0 1 auto;min-height:64px;display:flex;flex-direction:column}
+    #calcard .bd-head{flex:none}
+    #calcard #bdbody{min-height:0;overflow-y:auto}
+    #calcard .bd-legend{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:36px;margin-top:8px}
   }
 
   /* ---- clock card that's very wide and short (landscape phones) ----
@@ -9006,7 +9066,7 @@ function renderStats(){
     tEl.textContent = "Same as last week"; tEl.className = "trend flat";
   }else{
     var up = diff > 0;
-    tEl.textContent = (up ? "▲ +" : "▼ −") + fmtShort(Math.abs(diff)) + " vs last week";
+    tEl.innerHTML = (up ? "▲ +" : "▼ −") + fmtShort(Math.abs(diff)) + "<span> vs last week</span>";
     tEl.className = "trend " + (up ? "up" : "down");
   }
 }
@@ -9228,9 +9288,9 @@ function renderStreak(){
 }
 function renderOverviewHeader(){
   renderStreak(); renderCountdown();
-  document.getElementById("ov-header").hidden =
-    document.getElementById("streak-pill").hidden &&
-    document.getElementById("countdown-card").hidden;
+  var head = document.getElementById("ov-header"), a = !document.getElementById("streak-pill").hidden, b = !document.getElementById("countdown-card").hidden;
+  head.hidden = !a && !b;
+  head.classList.toggle("two", a && b);
 }
 
 // Days-until banner: shown only when a label and a not-yet-past date are set.
@@ -10203,7 +10263,7 @@ function renderFriends(){
   var note = frError === "setup" ? '<p class="hint lbnote">Friends isn\'t set up on the server yet.</p>' : '';
   body.style.setProperty("--ph", -(Date.now() % 2400)/1000 + "s");   // redrawn mid-flow, the light carries on from where it was
   var was = body.querySelector(".lblist"), top0 = was ? was.scrollTop : 0;
-  body.innerHTML = '<div class="lblist">' + html + '</div>' + note + '<div class="lbfoot"><span>' + foot + '</span><button type="button" class="linklike" id="lb-invite">Invite a friend</button></div>';
+  body.innerHTML = '<div class="lblist' + (rows.length > 3 ? ' two' : '') + '" style="--half:' + Math.ceil(rows.length/2) + '">' + html + '</div>' + note + '<div class="lbfoot"><span>' + foot + '</span><button type="button" class="linklike" id="lb-invite">Invite a friend</button></div>';
   document.getElementById("lb-invite").addEventListener("click", openFriends);
   var list = body.querySelector(".lblist");
   list.scrollTop = top0;
