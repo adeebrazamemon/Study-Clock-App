@@ -4986,13 +4986,15 @@ function bandAt(X, Y, o){
   o[0] = far*(I*(.72 + .34*warm)*Math.exp(-tau*.80) + gas*.85*Math.exp(-tau*.3));
   o[1] = far*(I*(.78 + .08*warm)*Math.exp(-tau*.98) + gas*.28*Math.exp(-tau*.4));
   o[2] = far*(I*(.96 - .28*warm)*Math.exp(-tau*1.2) + gas*.46*Math.exp(-tau*.45));
+  // The band is solid enough to hide the blue of the sky, so its dust is dark.
+  o[4] = far*.86*sm(.10, .80, Math.exp(-d*d*.5));
   o[3] = far*(body*(.55 + .45*core)*(.6 + .8*sm(-.3, .5, cl)) + .22*halo)*Math.exp(-tau*.75);
 }
 var NEB = [[880, -40, 11, .5], [1003, 26, 9, .42], [805, 52, 8, .36], [1275, -24, 13, .34], [1500, 22, 10, .3], [575, -46, 9, .34]];
 function starColour(r){ return r < .18 ? [1, .78, .56] : r < .38 ? [1, .9, .76] : r < .72 ? [1, .98, .94] : [.76, .85, 1]; }
 function milkyWay(cv, k, onDone){
   var W = cv.width, H = cv.height, q = 2, w = Math.ceil(W/q) + 1, h = Math.ceil(H/q) + 1;
-  var G = new Float32Array(w*h*4), row = 0, o = [0, 0, 0, 0], img = null, buf = null, g = cv.getContext("2d");
+  var G = new Float32Array(w*h*5), row = 0, o = [0, 0, 0, 0, 0], img = null, buf = null, g = cv.getContext("2d");
   function splat(x, y, c, v, rad){      // a star: its light spread over the pixels it touches
     var x0 = Math.max(0, Math.floor(x - rad*2.2)), x1 = Math.min(W - 1, Math.ceil(x + rad*2.2)), y0 = Math.max(0, Math.floor(y - rad*2.2)), y1 = Math.min(H - 1, Math.ceil(y + rad*2.2));
     for(var yy = y0; yy <= y1; yy++) for(var xx = x0; xx <= x1; xx++){
@@ -5002,7 +5004,7 @@ function milkyWay(cv, k, onDone){
   }
   function step1(){
     var t0 = performance.now();
-    for(; row < h && performance.now() - t0 < 10; row++) for(var x = 0; x < w; x++){ bandAt(x*q/k, row*q/k, o); var i = (row*w + x)*4; G[i] = o[0]; G[i + 1] = o[1]; G[i + 2] = o[2]; G[i + 3] = o[3]; }
+    for(; row < h && performance.now() - t0 < 10; row++) for(var x = 0; x < w; x++){ bandAt(x*q/k, row*q/k, o); var i = (row*w + x)*5; for(var p = 0; p < 5; p++) G[i + p] = o[p]; }
     if(row < h) setTimeout(step1, 0); else { row = 0; buf = new Float32Array(W*H*3); setTimeout(step2, 0); }
   }
   function step2(){
@@ -5010,10 +5012,10 @@ function milkyWay(cv, k, onDone){
     for(; row < H && performance.now() - t0 < 10; row++){
       var fy = row/q, y0 = Math.floor(fy), ty = fy - y0;
       for(var x = 0; x < W; x++){
-        var fx = x/q, x0 = Math.floor(fx), tx = fx - x0, a = (y0*w + x0)*4, b = a + w*4, i = (row*W + x)*3;
+        var fx = x/q, x0 = Math.floor(fx), tx = fx - x0, a = (y0*w + x0)*5, b = a + w*5, i = (row*W + x)*3;
         // The glow is stars too faint to tell apart: it's grainy, not smooth.
         var den = G[a + 3], g0 = r(), gr = .84 + .32*g0, pt = den > .03 && r() < den*.30 ? (.07 + .30*g0*g0*g0)*(.5 + .5*den) : 0;
-        for(var p = 0; p < 3; p++) buf[i + p] = ((G[a + p]*(1 - tx) + G[a + 4 + p]*tx)*(1 - ty) + (G[b + p]*(1 - tx) + G[b + 4 + p]*tx)*ty)*gr + pt;
+        for(var p = 0; p < 3; p++) buf[i + p] = ((G[a + p]*(1 - tx) + G[a + 5 + p]*tx)*(1 - ty) + (G[b + p]*(1 - tx) + G[b + 5 + p]*tx)*ty)*gr + pt;
       }
     }
     if(row < H) setTimeout(step2, 0); else setTimeout(step3, 0);
@@ -5023,7 +5025,7 @@ function milkyWay(cv, k, onDone){
     var t0 = performance.now();
     for(; n < N && performance.now() - t0 < 10; n++){
       var x = r()*W, y = H/2 + (r() + r() + r() - 1.5)/1.5*H*.5, m = r(), cr = r(), keep = r();
-      var i = (Math.min(h - 1, Math.round(y/q))*w + Math.min(w - 1, Math.round(x/q)))*4, d = G[i + 3];
+      var i = (Math.min(h - 1, Math.round(y/q))*w + Math.min(w - 1, Math.round(x/q)))*5, d = G[i + 3];
       if(keep > .02 + d*.95) continue;
       var mag = Math.pow(m, 60), mid = Math.pow(m, 12), c = starColour(cr);
       splat(x, y, c, .06 + .16*m + .42*mid + 1.5*mag, (.5 + .10*mid + .62*mag)*Math.max(.8, k));
@@ -5034,7 +5036,9 @@ function milkyWay(cv, k, onDone){
   function step4(){
     var t0 = performance.now(), D = img.data;
     for(; row < H && performance.now() - t0 < 10; row++) for(var x = 0; x < W; x++){
-      var i = (row*W + x)*3, R0 = 1 - Math.exp(-buf[i]*1.15), G0 = 1 - Math.exp(-buf[i + 1]*1.15), B0 = 1 - Math.exp(-buf[i + 2]*1.15), M = Math.max(R0, G0, B0);
+      var i = (row*W + x)*3, R0 = 1 - Math.exp(-buf[i]*1.25), G0 = 1 - Math.exp(-buf[i + 1]*1.25), B0 = 1 - Math.exp(-buf[i + 2]*1.25), M = Math.max(R0, G0, B0);
+      var gx = x/q, gy = row/q, u0 = Math.floor(gx), v0 = Math.floor(gy), tx = gx - u0, ty = gy - v0, a = (v0*w + u0)*5 + 4, b = a + w*5;
+      M = Math.max(M, (G[a]*(1 - tx) + G[a + 5]*tx)*(1 - ty) + (G[b]*(1 - tx) + G[b + 5]*tx)*ty);
       if(M < .004) continue;
       var hs = Math.imul(x*7919 + row*104729, 1103515245); hs ^= hs >>> 13;
       var o4 = (row*W + x)*4; D[o4] = 255*R0/M; D[o4 + 1] = 255*G0/M; D[o4 + 2] = 255*B0/M; D[o4 + 3] = 255*M + (hs & 255)/255 - .5;   // (a little noise, or the glow bands)
@@ -5054,7 +5058,31 @@ function crests(){
   });
   return out;
 }
-return {crests:crests, terrainGrid:terrainGrid, shadows:shadows, paintTerrain:paintTerrain, milkyWay:milkyWay, unit:unit, GW:GW, GH:GH, GC:GC};
+/* The rest of the sky's stars, for the same turning sky as the Milky Way: placed
+   around its core, and leaving the band clear (it has its own). Wide enough
+   that the screen stays covered as it turns. */
+var SKY = {x:-560, y:-640, w:1860, h:1410};
+function offBand(y){ return 1 - Math.exp(-(y/165)*(y/165)); }
+function starField(cv, k){
+  var g = cv.getContext("2d"), r = mulberry(4242);
+  g.scale(k, k); g.translate(-SKY.x, -SKY.y);
+  for(var n = 0; n < 1900; n++){
+    var x = SKY.x + r()*SKY.w, y = SKY.y + r()*SKY.h, m = r(), c = starColour(r()), off = offBand(y), keep = r();
+    if(keep > .06 + .94*off*off) continue;
+    if(off < .75) m *= .7;
+    var big = Math.pow(m, 14), rad = .42 + .42*m + .95*big, col = Math.round(255*c[0]) + "," + Math.round(255*c[1]) + "," + Math.round(255*c[2]);
+    g.fillStyle = "rgba(" + col + "," + (.16 + .5*m*m + .34*big).toFixed(3) + ")";
+    g.beginPath(); g.arc(x, y, rad, 0, 6.2832); g.fill();
+    if(big > .55){ g.fillStyle = "rgba(" + col + "," + (.09*big).toFixed(3) + ")"; g.beginPath(); g.arc(x, y, rad*3, 0, 6.2832); g.fill(); }
+  }
+}
+// A few that twinkle: [x, y, size], clear of the band.
+function twinkles(){
+  var r = mulberry(99), out = [];
+  while(out.length < 34){ var x = SKY.x + r()*SKY.w, y = SKY.y + r()*SKY.h; if(offBand(y) > .9) out.push([Math.round(x), Math.round(y), +(1.5 + 1.5*r()*r()).toFixed(1), r()]); }
+  return out;
+}
+return {SKY:SKY, starField:starField, twinkles:twinkles, crests:crests, terrainGrid:terrainGrid, shadows:shadows, paintTerrain:paintTerrain, milkyWay:milkyWay, unit:unit, GW:GW, GH:GH, GC:GC};
 })();
 
 // The light at each stage: a cool dawn (sun low on the left), a blazing
@@ -5119,36 +5147,49 @@ function buildDunes(ctx){
   var sunG = ctx.grad("radialGradient", "sunglow", null, [{offset:0, "stop-opacity":.95}, {offset:.07, "stop-opacity":.72}, {offset:.16, "stop-opacity":.42}, {offset:.36, "stop-opacity":.19}, {offset:.66, "stop-opacity":.05}, {offset:1, "stop-opacity":0}]);
   ctx.grad("linearGradient", "shoot", {x1:0, y1:0, x2:1, y2:0}, [{offset:0, "stop-color":"#fff", "stop-opacity":0}, {offset:1, "stop-color":"#fff", "stop-opacity":1}]);
   el("rect", {width:W, height:H, fill:ctx.url("sky")}, svg);
-  var stars = el("g", null, svg);
-  for(var i = 0; i < 240; i++){
-    var c = el("circle", {cx:f1(R()*W), cy:f1(R()*480), r:(.45 + R()*R()*1.6).toFixed(2), fill:"#fff", "class":"tw"}, stars);
-    c.style.animationDelay = (-R()*3.2).toFixed(2) + "s"; c.style.animationDuration = (2 + R()*3).toFixed(2) + "s";
-  }
   var sunAt = el("g", null, svg); el("circle", {r:560, fill:ctx.url("sunglow")}, sunAt);
   var sunDisc = el("circle", {r:26}, sunAt);
-  var shootLayer = el("g", null, svg);
 
-  // The Milky Way: a painted band that climbs out from behind the dunes and
-  // stands up into the sky as the night goes on (a transform on its own
-  // layer: nothing repaints).
-  var mwWrap = document.createElement("div"), mwStage = document.createElement("div"), mwCv = null;
-  mwWrap.className = "scn"; mwWrap.setAttribute("aria-hidden", "true"); mwWrap.style.pointerEvents = "none"; mwWrap.style.opacity = "0";
+  // The night sky is one piece: the stars, and the Milky Way climbing out from
+  // behind the dunes, turning together about its core as the night goes on.
+  // (A transform on its own layer: nothing repaints.)
+  var mwWrap = document.createElement("div"), mwStage = document.createElement("div"), mwTurn = document.createElement("div"), mwCv = null, mwOn = null;
+  mwWrap.className = "scn"; mwWrap.setAttribute("aria-hidden", "true"); mwWrap.style.cssText = "pointer-events:none;opacity:0;visibility:hidden";
   mwStage.style.cssText = "position:absolute;left:0;top:0;width:1600px;height:900px;transform-origin:0 0";
-  mwWrap.appendChild(mwStage); ctx.host.appendChild(mwWrap);
+  mwTurn.style.cssText = "position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0;will-change:transform";
+  mwStage.appendChild(mwTurn); mwWrap.appendChild(mwStage); ctx.host.appendChild(mwWrap);
   function mwFit(){ var v = ctx.view, s = v.s || 1; mwStage.style.transform = "translate(" + ((v.w - 1600*s)/2).toFixed(1) + "px," + ((v.h - 900*s)/2).toFixed(1) + "px) scale(" + s.toFixed(4) + ")"; }
   mwFit();
-  var dpr = window.devicePixelRatio || 1;
-  milkyFor(ctx.thumb ? .2 : Math.round(clamp((ctx.view.s || 1)*dpr*.85, .5, 1.1)*20)/20, function(src){
-    if(!ctx.alive) return;
-    mwCv = document.createElement("canvas"); mwCv.width = src.width; mwCv.height = src.height; mwCv.getContext("2d").drawImage(src, 0, 0);
-    mwCv.style.cssText = "position:absolute;left:" + -DunesArt.GC + "px;top:" + -DunesArt.GH/2 + "px;width:" + DunesArt.GW + "px;height:" + DunesArt.GH + "px;transform-origin:" + DunesArt.GC + "px " + DunesArt.GH/2 + "px";
-    mwStage.appendChild(mwCv);
-    if(lastP != null) mwPose(lastP);
-  });
+  var dpr = window.devicePixelRatio || 1, skyK = ctx.thumb ? .2 : Math.round(clamp((ctx.view.s || 1)*dpr*.85, .5, 1.1)*20)/20;
+  function skyCanvas(w, h, x, y){
+    var cv = document.createElement("canvas"); cv.width = Math.round(w*skyK); cv.height = Math.round(h*skyK);
+    cv.style.cssText = "position:absolute;left:" + x + "px;top:" + y + "px;width:" + w + "px;height:" + h + "px";
+    mwTurn.appendChild(cv); return cv;
+  }
+  // Painted the first time night comes, not before.
+  function mwBuild(){
+    var K = DunesArt.SKY;
+    DunesArt.starField(skyCanvas(K.w, K.h, K.x, K.y), skyK);
+    if(!ctx.thumb) DunesArt.twinkles().forEach(function(t){
+      var d = document.createElement("div"); d.className = "tw";
+      d.style.cssText = "position:absolute;left:" + t[0] + "px;top:" + t[1] + "px;width:" + t[2] + "px;height:" + t[2] + "px;border-radius:50%;background:#fff;animation-duration:" + (2 + t[3]*3).toFixed(2) + "s;animation-delay:" + (-t[3]*31 % 3.2).toFixed(2) + "s";
+      mwTurn.appendChild(d);
+    });
+    milkyFor(skyK, function(src){
+      if(!ctx.alive) return;
+      mwCv = skyCanvas(DunesArt.GW, DunesArt.GH, -DunesArt.GC, -DunesArt.GH/2); mwCv.getContext("2d").drawImage(src, 0, 0);
+      if(lastP != null) mwPose(lastP);
+    });
+  }
   function mwPose(p){
-    if(!mwCv) return;
+    var on = p > .5;
+    if(on !== mwOn){ if(on && !mwTurn.firstChild) mwBuild(); mwOn = on; mwWrap.style.visibility = on ? "" : "hidden"; }
+    if(!on) return;
     var t = smooth(.54, 1, p);
-    mwCv.style.transform = "translate(" + lerp(430, 560, t).toFixed(1) + "px," + lerp(500, 330, t).toFixed(1) + "px) rotate(" + lerp(-16, -37, t).toFixed(2) + "deg)";
+    mwWrap.classList.toggle("still", !ctx.motion);
+    mwWrap.style.opacity = smooth(.5, .64, p).toFixed(3);
+    if(mwCv) mwCv.style.opacity = smooth(.55, .82, p).toFixed(3);
+    mwTurn.style.transform = "translate(" + lerp(430, 560, t).toFixed(1) + "px," + lerp(500, 330, t).toFixed(1) + "px) rotate(" + lerp(-16, -37, t).toFixed(2) + "deg)";
   }
   // Thin cloud at dawn and sunset.
   var clouds = makeClouds(ctx, [[260, 150, 460, 60, 0], [1150, 110, 520, 64, 1], [700, 230, 380, 50, 2], [1450, 250, 340, 46, 3]].map(function(wd){
@@ -5162,12 +5203,14 @@ function buildDunes(ctx){
   function shoot(){
     var v = ctx.view, x = v.x0 + v.vw*(.12 + R2()*.7), y = 40 + R2()*240;
     var ang = R2() < .5 ? 16 + R2()*26 : 140 + R2()*26, len = 150 + R2()*110;
-    var g = el("g", {transform:"translate(" + f1(x) + " " + f1(y) + ") rotate(" + f1(ang) + ")"}, shootLayer);
+    var layer = el("svg", {viewBox:"0 0 1600 900", preserveAspectRatio:"xMidYMid slice", "class":"scn", "aria-hidden":"true", focusable:"false"});
+    ctx.host.insertBefore(layer, mwWrap.nextSibling);
+    var g = el("g", {transform:"translate(" + f1(x) + " " + f1(y) + ") rotate(" + f1(ang) + ")"}, layer);
     var rr = el("rect", {x:-len, y:-1.3, width:len, height:2.6, rx:1.3, fill:ctx.url("shoot")}, g);
     var head = el("circle", {r:2.4, fill:"#fff"}, g);
     var frames = [{transform:"translateX(0)", opacity:0}, {opacity:1, offset:.15}, {opacity:1, offset:.7}, {transform:"translateX(" + (280 + R2()*180).toFixed(0) + "px)", opacity:0}];
     var o = {duration:800 + R2()*500, easing:"cubic-bezier(.3,.6,.4,1)"};
-    if(rr.animate){ rr.animate(frames, o); head.animate(frames, o).onfinish = function(){ g.remove(); }; } else g.remove();
+    if(rr.animate){ rr.animate(frames, o); head.animate(frames, o).onfinish = function(){ layer.remove(); }; } else layer.remove();
   }
   (function loop(){
     ctx.later(function(){
@@ -5213,8 +5256,6 @@ function buildDunes(ctx){
       set(sunAt, {transform:"translate(" + f1(sp[0]) + " " + f1(sp[1]) + ")", opacity:(1 - smooth(.5, .57, p)).toFixed(3)});
       sunG.forEach(function(s2){ s2.setAttribute("stop-color", css(c.sun)); });
       sunDisc.setAttribute("fill", css(mix(c.sun, WHITE, .6)));
-      stars.setAttribute("opacity", smooth(.5, .64, p).toFixed(3));
-      mwWrap.style.opacity = (smooth(.55, .82, p)*.95).toFixed(3);
       mwPose(p);
       clouds.tint(c.cloud, c.cshade); clouds.show(.85*(1 - .7*smooth(.5, .62, p))*(1 - .5*smooth(.12, .2, p)*(1 - smooth(.32, .42, p)))); clouds.motion(ctx.motion);
       tintBlow(p);
