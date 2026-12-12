@@ -1379,7 +1379,7 @@
     <!-- A quick, no-guessing way to confirm a sideloaded APK actually
          updated -- bump this alongside build.gradle's versionName. -->
     <div class="appinfo">
-      <p class="hint" id="appversion">App version 4.8.4</p>
+      <p class="hint" id="appversion">App version 4.8.5</p>
       <a class="linklike" id="dl-apk"
          href="https://github.com/adeebrazamemon/Study-Clock-App/releases/latest/download/app-debug.apk">Download the Android app (APK)</a>
     </div>
@@ -7446,8 +7446,7 @@ function renderSceneGallery(){
   // day; on the others the choice is locked to the goal.
   var timeOk = live && Scenes.supportsTime(cur);
   lock("f-scene-drive", "in-scene-drive", !timeOk || stat);
-  document.getElementById("f-scene-preview").hidden = !DEV_PREVIEW;   // dev-only: never takes space in the app
-  lock("f-scene-preview", "scene-preview-open", !has);
+  lock("f-scene-preview", "scene-preview-open", !live);
   var drive = state.settings.sceneDrive || "goal";
   document.getElementById("in-scene-drive").value = (drive === "time" && timeOk) ? "time" : "goal";
   document.getElementById("in-scene-motion").checked = state.settings.sceneMotion !== false;
@@ -9175,8 +9174,8 @@ function dayPreviewAt(v){
   stepScene();
 }
 document.getElementById("scene-preview-open").addEventListener("click", function(){
-  ["camel", "caravan"].forEach(function(n){ document.getElementById("scene-preview-" + n).hidden = sceneId !== "dunes"; });
   if(!sceneInst) return;
+  ["camel", "caravan"].forEach(function(n){ document.getElementById("scene-preview-" + n).hidden = !DEV_PREVIEW || sceneId !== "dunes"; });
   if(dlgSettings.open) dlgSettings.close();
   document.body.classList.add("daypreview");
   var r = document.getElementById("in-scene-preview");
@@ -9186,7 +9185,7 @@ document.getElementById("scene-preview-open").addEventListener("click", function
 });
 document.getElementById("in-scene-preview").addEventListener("input", function(){ dayPreviewAt(+this.value); });
 document.getElementById("scene-preview-done").addEventListener("click", function(){ dlgPreview.close(); });
-// (Dunes) Call up what otherwise comes by at random.
+// (Dunes, local dev server only) Call up what otherwise comes by at random.
 ["camel", "caravan"].forEach(function(n){ document.getElementById("scene-preview-" + n).addEventListener("click", function(){ if(sceneInst && sceneInst.call) sceneInst.call(n); }); });
 dlgPreview.addEventListener("close", function(){
   document.body.classList.remove("daypreview");
