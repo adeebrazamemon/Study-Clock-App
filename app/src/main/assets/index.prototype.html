@@ -145,6 +145,16 @@
   .card-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
   /* Friends: this week's leaderboard. */
   #lbcard{container-type:inline-size}
+  /* With more friends than fit, only the names scroll (the bar sits in the
+     card's margin), fading out where there are more. */
+  #lbcard:not([hidden]){display:flex;flex-direction:column}
+  #lbcard .card-head{flex:none}
+  #lb-body{flex:0 1 auto;min-height:0;display:flex;flex-direction:column}
+  #lb-body > *{flex:none}
+  #lb-body > .lblist{flex:0 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;margin-right:-14px;padding-right:14px;
+    --up:0px;--dn:0px;-webkit-mask-image:linear-gradient(#0000,#000 var(--up),#000 calc(100% - var(--dn)),#0000);mask-image:linear-gradient(#0000,#000 var(--up),#000 calc(100% - var(--dn)),#0000)}
+  .lblist.up{--up:22px}
+  .lblist.dn{--dn:22px}
   .lbrow{display:grid;grid-template-columns:18px minmax(0,1fr) minmax(54px,36%) 58px;grid-template-areas:"rk nm bar v";
     align-items:center;column-gap:10px;row-gap:5px;padding:6px 0;font-size:14px}
   .lbrow .rk{grid-area:rk;color:var(--muted);font-variant-numeric:tabular-nums;text-align:right;font-size:13px}
@@ -160,6 +170,25 @@
   }
   .lbrow .bar i{display:block;height:100%;border-radius:4px;background:color-mix(in srgb,var(--focus) 75%,transparent)}
   .lbrow.me .bar i{background:var(--focus)}
+  /* Studying right now: light runs along their bar. Locked in: it burns. */
+  .lbrow .bar.now{position:relative;overflow:visible}
+  .lbrow .bar.now em{position:absolute;inset:0;border-radius:4px;overflow:hidden}
+  .lbrow .bar.now em b{position:absolute;inset:0;transform:translateX(-100%);
+    background:linear-gradient(90deg,transparent 45%,color-mix(in srgb,var(--focus) 42%,#fff) 92%,transparent)}
+  .lbrow .bar.lock i{background:#D85A30}
+  .lbrow .bar.lock em b{background:linear-gradient(90deg,transparent 45%,#FAC775 92%,transparent)}
+  .lbrow .bar svg{position:absolute;bottom:0;width:16px;height:20px;margin-left:-9px;overflow:visible;pointer-events:none}
+  .lbrow .bar svg path{transform-box:fill-box;transform-origin:50% 100%}
+  @container (max-width:300px){ .lbrow .bar svg{width:10px;height:12px;margin-left:-6px;bottom:-1px} }
+  @media (prefers-reduced-motion:no-preference){
+    .lbrow .bar.now em b{animation:lbRun 2.4s linear var(--ph,0s) infinite}
+    .lbrow .bar.lock em b{animation-duration:1.2s}
+    .lbrow .bar svg path{animation:lbFlame .6s ease-in-out var(--ph,0s) infinite alternate}
+    .lbrow .bar svg path + path{animation-duration:.4s}
+  }
+  @media (prefers-reduced-motion:reduce){ .lbrow .bar.now em b{transform:none} }
+  @keyframes lbRun{to{transform:translateX(100%)}}
+  @keyframes lbFlame{0%{transform:scale(1,.86) skewX(-4deg)}50%{transform:scale(.92,1.08) skewX(3deg)}100%{transform:scale(1.05,.95) skewX(-2deg)}}
   .lbrow .v{font-variant-numeric:tabular-nums;color:var(--muted);font-size:13px;text-align:right}
   .lbfoot{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:10px;font-size:12.5px;color:var(--muted)}
   .lbnote{margin:8px 0 0}
@@ -425,11 +454,11 @@
   .tasklist{display:flex;flex-direction:column;gap:5px;overscroll-behavior:contain}
   /* A real, always-visible scrollbar: Chrome on Windows 11 otherwise draws a
      hair-thin overlay one that disappears unless the cursor is right on it. */
-  .tasklist::-webkit-scrollbar{width:10px}
-  .tasklist::-webkit-scrollbar-track{background:transparent}
-  .tasklist::-webkit-scrollbar-thumb{background:color-mix(in srgb, var(--muted) 45%, transparent);
+  .tasklist::-webkit-scrollbar,.lblist::-webkit-scrollbar{width:10px}
+  .tasklist::-webkit-scrollbar-track,.lblist::-webkit-scrollbar-track{background:transparent}
+  .tasklist::-webkit-scrollbar-thumb,.lblist::-webkit-scrollbar-thumb{background:color-mix(in srgb, var(--muted) 45%, transparent);
     border-radius:10px;border:2px solid transparent;background-clip:padding-box}
-  .tasklist::-webkit-scrollbar-thumb:hover{background:color-mix(in srgb, var(--muted) 70%, transparent);background-clip:padding-box}
+  .tasklist::-webkit-scrollbar-thumb:hover,.lblist::-webkit-scrollbar-thumb:hover{background:color-mix(in srgb, var(--muted) 70%, transparent);background-clip:padding-box}
   /* Fade the bottom edge while there's more list below (set by JS). */
   .tasklist.more{-webkit-mask-image:linear-gradient(#000 calc(100% - 28px), transparent);
     mask-image:linear-gradient(#000 calc(100% - 28px), transparent)}
@@ -765,7 +794,7 @@
       display:grid;grid-template-columns:220px 1fr;grid-template-rows:auto 1fr auto auto;
       grid-template-areas:"cd cd" "stats cal" "lb cal" "foot foot";column-gap:24px;align-items:stretch;
     }
-    #page-overview.on > #lbcard{grid-area:lb;margin-top:16px;min-height:0;overflow-y:auto}
+    #page-overview.on > #lbcard{grid-area:lb;margin-top:16px;min-height:0}
     #page-overview.on.has-lb{grid-template-rows:auto auto 1fr auto}
     #page-overview.on #ov-header{grid-area:cd;margin:0 0 16px}
     #page-overview.on > #statcard{grid-area:stats;margin-top:0;min-height:0;display:flex;flex-direction:column}
@@ -816,7 +845,7 @@
     #page-overview.on{display:flex;flex-direction:column;gap:16px}
     #page-overview.on #ov-header{margin:0}
     #page-overview.on > #statcard{flex:none;margin-top:0}
-    #page-overview.on > #lbcard{flex:none;margin-top:0;max-height:34dvh;overflow-y:auto}
+    #page-overview.on > #lbcard{flex:none;margin-top:0;max-height:34dvh}
     #page-overview.on .statgrid{grid-template-columns:repeat(4,minmax(0,1fr));gap:1px}
     #page-overview.on #calcard{flex:1;min-height:0;margin-top:0;display:flex;flex-direction:column}
     #page-overview.on .footer{flex:none}
@@ -7538,6 +7567,7 @@ function ringGo(){
   }, Math.max(50, Math.min(1000, 1000*step/speed)));
 }
 function renderClock(){
+  frLiveCheck();
   // Lock in has its own face (no ring, nothing running out), whatever the style.
   var style = mode === "lockin" ? "lock" : state.settings.style;
   var sig = style + "|" + (state.settings.analogStyle||"ticks") + "|" + (state.settings.digitStyle||"plain");
@@ -8377,7 +8407,7 @@ function showPage(name, skipFsGuard){
     b.setAttribute("aria-selected", b.getAttribute("data-page") === name);
   });
   document.getElementById("pagetitle").textContent = TITLES[name];
-  if(name === "overview"){ renderStats(); renderCalendar(); renderBreakdown(); }
+  if(name === "overview"){ renderStats(); renderCalendar(); renderBreakdown(); frFade(); }
   if(name === "tasks") renderTasks();
   if(name === "clock") renderClock();
   // Android app: count which screen is open (Firebase Analytics, screen name only).
@@ -9729,14 +9759,18 @@ document.getElementById("day-clear").addEventListener("click", function(){
 
 /* ---------- friends: who studied most this week ----------
    Opt-in, and only between friends you add: one to one. Each of you shares
-   a small "board" -- your name and your total for this week (Monday to
-   Sunday, everything logged, as in your stats) -- that only people on your
-   own friends list can read. So if you add Sam and Alex, they each see you,
+   a small "board" -- your name, your total for this week (Monday to Sunday,
+   everything logged, as in your stats) and whether you're studying right now
+   -- that only people on your own friends list can read. So if you add Sam and Alex, they each see you,
    but not each other unless they add each other too. The database's rules
    enforce that, not just this page:
      invites/{code}             {owner, created}   a code you share; whoever
                                                    has it can add you
-     boards/{uid}               {name, week, secs, updated}
+     boards/{uid}               {name, week, secs, updated, live?, until?}
+                                live: "focus" or "lockin" while that timer
+                                runs (not paused, not on a break); it stops
+                                counting at `until`, so a device that went
+                                quiet can't leave you studying for ever
      boards/{uid}/friends/{fid} {code?, since}     fid may read uid's board
    Adding a friend by their code writes both directions at once (your entry
    in their list carries the code, which is the proof they invited you). */
@@ -9766,23 +9800,56 @@ function frFail(e){
   renderFriends(); renderFriendsDialog();
 }
 
-// Publish this week's total (only when it changed by a minute or more).
+/* Studying right now, or null: {mode, end, until}. The same answer is kept
+   while nothing has really changed, so it isn't published over and over; a
+   long session is renewed when half of FR_LIVE_MAX is left. */
+var FR_LIVE_MAX = 3*3600e3, frLiveLast = null, frLiveShown = "", frLiveOk = true, frLiveT = 0, frQueued = "";
+function frLive(){
+  if(!(running || mirror) || !focusLike(mode) || remaining <= 0) return (frLiveLast = null);
+  var now = syncNow(), end = now + remaining*1000, l = frLiveLast;
+  if(l && l.mode === mode && Math.abs(end - l.end) < 15000 && (l.until >= l.end || l.until - now > FR_LIVE_MAX/2)) return l;
+  return (frLiveLast = { mode:mode, end:end, until:Math.round(Math.min(end, now + FR_LIVE_MAX)) });
+}
+// Every change to the timer redraws the clock, which asks here whether your
+// friends should know.
+function frLiveCheck(){
+  if(!frOn()) return;
+  var l = frLive(), sig = l ? l.mode + l.until : "";
+  if(sig === frLiveShown) return;
+  frLiveShown = sig;
+  renderFriends(); frPush("soon");
+}
+// Publish your board, when the week's total changed by a minute or more or you
+// started or stopped. now: true = at once, "soon" = in a moment.
 function frPush(now){
   if(!frOn()) return;
   var wk = weekKey(new Date()), secs = Math.min(604800, weekSeconds()), nm = frName();
-  var sig = wk + "|" + Math.floor(secs/60) + "|" + nm;
-  if(sig === frPushed) return;
+  var l = frLiveOk ? frLive() : null;
+  var sig = wk + "|" + Math.floor(secs/60) + "|" + nm + "|" + (l ? l.mode + l.until : "");
+  // Back to what's published (started and paused again at once): nothing to send.
+  if(sig === frPushed){ clearTimeout(frPushT); frQueued = ""; return; }
+  if(sig === frQueued && now !== true) return;   // already on its way
   clearTimeout(frPushT);
+  frQueued = sig;
   frPushT = setTimeout(function(){
+    frQueued = "";
     if(!frOn()) return;
     frPushed = sig;
-    boardRef(syncUser.uid).set({ name:nm, week:wk, secs:secs, updated:frServerTime() })
-      .then(function(){ if(frError){ frError = ""; renderFriends(); } }, function(e){ frPushed = ""; frFail(e); });
-  }, now ? 0 : 4000);
+    var b = { name:nm, week:wk, secs:secs, updated:frServerTime() };
+    if(l){ b.live = l.mode; b.until = l.until; }
+    boardRef(syncUser.uid).set(b)
+      .then(function(){ if(frError){ frError = ""; renderFriends(); } }, function(e){
+        if(frPushed === sig) frPushed = "";
+        // A server whose rules don't know `live` yet: share the week without it.
+        if(l && e && e.code === "permission-denied"){ frLiveOk = false; frPush(true); return; }
+        frFail(e);
+      });
+  }, now === true ? 0 : now ? 800 : 4000);
 }
 // Follow your friends list, and each friend's board, live.
 function frStart(){
   frStop();
+  frLiveOk = true;
   if(!frOn()) { renderFriends(); return; }
   frListUnsub = boardRef(syncUser.uid).collection("friends").onSnapshot(function(snap){
     frError = "";
@@ -9815,7 +9882,8 @@ function frWatch(id, tries){
 function frStop(){
   if(frListUnsub){ frListUnsub(); frListUnsub = null; }
   Object.keys(frSubs).forEach(function(id){ frSubs[id](); });
-  frSubs = {}; frBoards = {}; frIds = []; frPushed = "";
+  frSubs = {}; frBoards = {}; frIds = []; frPushed = ""; frQueued = ""; frLiveShown = "";
+  clearTimeout(frPushT); clearTimeout(frLiveT);
 }
 // A fresh invite code (the old one stops working).
 function frNewCode(tries){
@@ -9897,6 +9965,17 @@ function openFriends(){
   renderFriendsDialog();
 }
 
+// Someone's bar, alive while they study.
+var FR_FLAME = '<path d="M9 22C2 22 .5 16 3.5 11.5c.4 2.2 1.5 3 2.6 3C5.5 9 7.5 4 10 1c0 4 2 5.5 3.5 8 .6-.8.8-1.600.7-2.600C18.500 11 18 22 9 22z" fill="#EF9F27"/>' +
+  '<path d="M9 22c-4 0-4.700-3.500-2.700-6.200.4 1.200 1 1.500 1.600 1.500 0-2.300.8-4 2-5.300.2 2.200 2.700 3.600 2.700 6C12.600 20.500 11.500 22 9 22z" fill="#D85A30"/>';
+function frBar(w, live){
+  var fill = '<i style="width:' + w + '%"></i>';
+  if(!live) return '<span class="bar">' + fill + '</span>';
+  var lock = live === "lockin", says = lock ? "Locked in" : "Studying now";
+  return '<span class="bar now' + (lock ? ' lock' : '') + '" role="img" aria-label="' + says + '" title="' + says + '">' + fill + '<em><b></b></em>' +
+    (lock ? '<svg viewBox="0 0 18 22" aria-hidden="true" style="left:' + w + '%">' + FR_FLAME + '</svg>' : '') + '</span>';
+}
+
 /* The Overview card: you and your friends, most studied first. */
 function renderFriends(){
   var card = document.getElementById("lbcard");
@@ -9911,27 +9990,45 @@ function renderFriends(){
     document.getElementById("lb-start").addEventListener("click", openFriends);
     return;
   }
-  var wk = weekKey(new Date()), rows = [{ name:frName(), secs:weekSeconds(), me:true }];
+  var wk = weekKey(new Date()), mine = frLive(), now = syncNow(), next = 0, rows = [{ name:frName(), secs:weekSeconds(), me:true, live:mine ? mine.mode : "" }];
   frIds.forEach(function(id){
     var b = frBoards[id];
     if(b === undefined || b === null) return;   // loading, or not sharing right now
-    rows.push({ name:String(b.name || "Friend").slice(0, 24), secs:b.week === wk ? Math.max(0, +b.secs || 0) : 0 });
+    var left = (+b.until || 0) - now, on = left > 0 && (b.live === "focus" || b.live === "lockin");
+    if(on) next = next ? Math.min(next, left) : left;
+    rows.push({ name:String(b.name || "Friend").slice(0, 24), secs:b.week === wk ? Math.max(0, +b.secs || 0) : 0, live:on ? b.live : "" });
   });
+  // Someone's block runs out without another word from them: take it off then.
+  clearTimeout(frLiveT);
+  if(next) frLiveT = setTimeout(renderFriends, Math.min(next + 500, 3600e3));
   rows.sort(function(a, b){ return b.secs - a.secs || (a.me ? -1 : b.me ? 1 : a.name.localeCompare(b.name)); });
   var top = Math.max(60, rows[0].secs), html = "", rank = 0, prev = -1;
   rows.forEach(function(r, i){
     if(r.secs !== prev){ rank = i + 1; prev = r.secs; }
     html += '<div class="lbrow' + (r.me ? ' me' : '') + '"><span class="rk">' + rank + '</span>' +
       '<span class="nm">' + escapeHtml(r.name) + (r.me ? ' <span class="muted-tag">you</span>' : '') + '</span>' +
-      '<span class="bar"><i style="width:' + Math.max(2, Math.round(r.secs/top*100)) + '%"></i></span>' +
+      frBar(Math.max(2, Math.round(r.secs/top*100)), r.live) +
       '<span class="v">' + fmtShort(r.secs) + '</span></div>';
   });
   var left = 7 - mondayIndex(new Date());
   var foot = left <= 1 ? "Resets tonight at midnight" : "Resets Monday · " + left + " days left";
-  if(frError === "setup") html += '<p class="hint lbnote">Friends isn\'t set up on the server yet.</p>';
-  body.innerHTML = html + '<div class="lbfoot"><span>' + foot + '</span><button type="button" class="linklike" id="lb-invite">Invite a friend</button></div>';
+  var note = frError === "setup" ? '<p class="hint lbnote">Friends isn\'t set up on the server yet.</p>' : '';
+  body.style.setProperty("--ph", -(Date.now() % 2400)/1000 + "s");   // redrawn mid-flow, the light carries on from where it was
+  var was = body.querySelector(".lblist"), top0 = was ? was.scrollTop : 0;
+  body.innerHTML = '<div class="lblist">' + html + '</div>' + note + '<div class="lbfoot"><span>' + foot + '</span><button type="button" class="linklike" id="lb-invite">Invite a friend</button></div>';
   document.getElementById("lb-invite").addEventListener("click", openFriends);
+  var list = body.querySelector(".lblist");
+  list.scrollTop = top0;
+  list.addEventListener("scroll", frFade, {passive:true});
+  frFade();
 }
+// Fade the list's edge where there are more names beyond it.
+function frFade(){
+  var l = document.querySelector("#lb-body .lblist"); if(!l) return;
+  l.classList.toggle("up", l.scrollTop > 2);
+  l.classList.toggle("dn", l.scrollHeight - l.clientHeight - l.scrollTop > 2);
+}
+window.addEventListener("resize", frFade);
 
 /* The Friends dialog: your name, your code, adding and removing friends. */
 function renderFriendsDialog(){
@@ -9950,7 +10047,7 @@ function renderFriendsDialog(){
   }
   if(!s.frOn){
     box.innerHTML = '<div class="field"><label for="fr-name">Your name</label><input type="text" id="fr-name" maxlength="24" autocomplete="nickname"></div>' +
-      '<p class="hint">Friends see your name and weekly hours.</p>' +
+      '<p class="hint">Friends see your name, your weekly hours and when you\'re studying.</p>' +
       '<button type="button" class="primary" id="fr-on">Turn on</button>';
     var nm = document.getElementById("fr-name"); nm.value = keep["fr-name"] != null ? keep["fr-name"] : (s.frName || frDefaultName());
     document.getElementById("fr-on").addEventListener("click", function(){ frTurnOn(nm.value); });
@@ -10025,7 +10122,7 @@ document.getElementById("lb-manage").addEventListener("click", openFriends);
   try{ history.replaceState(null, "", location.pathname + location.hash); }catch(e){}
   setTimeout(openFriends, 400);
 })();
-// Keep your total current while you study (at most one write a minute).
+// Keep your total current while you study (about one write a minute).
 setInterval(function(){ frPush(); renderFriends(); }, 60000);
 // Local dev server only: drive Friends against a stand-in database, to check
 // its screens without touching a real account.
