@@ -173,10 +173,14 @@
   /* Studying right now: light runs along their bar. Locked in: it burns. */
   .lbrow .bar.now{position:relative;overflow:visible}
   .lbrow .bar.now em{position:absolute;inset:0;border-radius:4px;overflow:hidden}
-  .lbrow .bar.now em b{position:absolute;inset:0;transform:translateX(-100%);
-    background:linear-gradient(90deg,transparent 45%,color-mix(in srgb,var(--focus) 42%,#fff) 92%,transparent)}
+  .lbrow .bar.now i{position:relative}
+  .lbrow .bar.now em b{position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(90deg,#0000 45%,var(--run) 92%,#0000)}
+  /* Bright over the filled part, coloured over the rest: it shows on any bar. */
+  .lbrow .bar.now em{--run:color-mix(in srgb,var(--focus) 80%,transparent)}
+  .lbrow .bar.now i + em{--run:color-mix(in srgb,var(--focus) 18%,#fff)}
   .lbrow .bar.lock i{background:#D85A30}
-  .lbrow .bar.lock em b{background:linear-gradient(90deg,transparent 45%,#FAC775 92%,transparent)}
+  .lbrow .bar.lock em{--run:#EF9F27}
+  .lbrow .bar.lock i + em{--run:#FFDD9A}
   .lbrow .bar svg{position:absolute;bottom:0;width:16px;height:20px;margin-left:-9px;overflow:visible;pointer-events:none}
   .lbrow .bar svg path{transform-box:fill-box;transform-origin:50% 100%}
   @container (max-width:300px){ .lbrow .bar svg{width:10px;height:12px;margin-left:-6px;bottom:-1px} }
@@ -9972,7 +9976,7 @@ function frBar(w, live){
   var fill = '<i style="width:' + w + '%"></i>';
   if(!live) return '<span class="bar">' + fill + '</span>';
   var lock = live === "lockin", says = lock ? "Locked in" : "Studying now";
-  return '<span class="bar now' + (lock ? ' lock' : '') + '" role="img" aria-label="' + says + '" title="' + says + '">' + fill + '<em><b></b></em>' +
+  return '<span class="bar now' + (lock ? ' lock' : '') + '" role="img" aria-label="' + says + '" title="' + says + '"><em><b></b></em>' + fill + '<em style="clip-path:inset(0 ' + (100 - w) + '% 0 0)"><b></b></em>' +
     (lock ? '<svg viewBox="0 0 18 22" aria-hidden="true" style="left:' + w + '%">' + FR_FLAME + '</svg>' : '') + '</span>';
 }
 
