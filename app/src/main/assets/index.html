@@ -3333,23 +3333,16 @@ function artPump(c){
     artPump(c);
   }); }catch(e){ failed(); }
 }
-/* Two canvases showing a painted scene's stages: the lower stage, and the
-   next fading in over it. Sized by CSS exactly like the drawing ("cover" =
-   the SVG's "slice"), so they line up at any size without measuring. */
+/* A canvas showing a painted scene's stages, one dissolving into the next.
+   The two are added together in their shares (not laid over one another, which
+   thickens the soft edge of the skyline while they change and snaps it back
+   after). Sized by CSS exactly like the drawing ("cover" = the SVG's "slice"),
+   so it lines up at any size without measuring. */
 function artLand(ctx, stageAt){
-  function layer(){
-    var cv = document.createElement("canvas");
-    cv.setAttribute("aria-hidden", "true");
-    cv.style.cssText = "position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none;opacity:0";
-    ctx.host.appendChild(cv);
-    return cv;
-  }
-  var A = layer(), B = layer(), shownA = -1, shownB = -1, firstIn = false;
-  function blit(cache, cv, i){
-    var f = cache.frames[i];
-    if(cv.width !== f.width || cv.height !== f.height){ cv.width = f.width; cv.height = f.height; }
-    var g = cv.getContext("2d"); g.clearRect(0, 0, cv.width, cv.height); g.drawImage(f, 0, 0);
-  }
+  var cv = document.createElement("canvas"), shown = "", firstIn = false;
+  cv.setAttribute("aria-hidden", "true");
+  cv.style.cssText = "position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none;opacity:0";
+  ctx.host.appendChild(cv);
   return {
     show:function(cache, p){
       var st = stageAt(p), n = cache.spec.n, fi = cache.frames[st.i], fj = cache.frames[st.j];
@@ -3358,18 +3351,27 @@ function artLand(ctx, stageAt){
         for(var d = 1; d < n && !fi; d++) fi = cache.frames[st.i - d] ? (st.i -= d, cache.frames[st.i]) : cache.frames[st.i + d] ? (st.i += d, cache.frames[st.i]) : null;
         if(!fi) return;
         st.j = st.i; st.t = 0;
-      }else if(!fi){ st.i = st.j; st.t = 0; }
+      }else if(!fi){ st.i = st.j; fi = fj; st.t = 0; }
       else if(!fj){ st.j = st.i; st.t = 0; }
-      if(shownA !== st.i){ blit(cache, A, st.i); shownA = st.i; }
-      if(st.t > .001 && st.j !== st.i){ if(shownB !== st.j){ blit(cache, B, st.j); shownB = st.j; } B.style.opacity = st.t.toFixed(3); }
-      else B.style.opacity = "0";
+      // Redrawn only when the mix has changed by an amount that could show:
+      // every ten seconds or so over a working day.
+      var t = st.j === st.i ? 0 : Math.round(st.t*250)/250;
+      if(t >= 1){ st.i = st.j; fi = fj; t = 0; }
+      var key = t ? st.i + ">" + st.j + "@" + t : String(st.i);
+      if(key !== shown){
+        shown = key;
+        if(cv.width !== fi.width || cv.height !== fi.height){ cv.width = fi.width; cv.height = fi.height; }
+        var g = cv.getContext("2d");
+        g.globalCompositeOperation = "copy"; g.globalAlpha = 1 - t; g.drawImage(fi, 0, 0);
+        if(t){ g.globalCompositeOperation = "lighter"; g.globalAlpha = t; g.drawImage(fj, 0, 0); }
+      }
       if(!firstIn){
         firstIn = true;
-        if(!ctx.thumb && A.animate) A.animate([{opacity:0}, {opacity:1}], {duration:700, easing:"ease-out"});
-        A.style.opacity = "1";
+        if(!ctx.thumb && cv.animate) cv.animate([{opacity:0}, {opacity:1}], {duration:700, easing:"ease-out"});
+        cv.style.opacity = "1";
       }
     },
-    destroy:function(){ A.remove(); B.remove(); }
+    destroy:function(){ cv.remove(); }
   };
 }
 // Which stage shows at a given progress, from a list of [p, stage] stops
@@ -4712,7 +4714,7 @@ function buildCountry(ctx){
    haze. A cool dawn with long shadows, a blazing noon, a fiery sunset on
    the right; then moonlit night, the stars come out and the Milky Way
    climbs from behind the dunes, with shooting stars. Every stage of the
-   day the wind has moved the crests and the ripples on a little.
+   day the wind has moved the near crest and the ripples on a little.
    ============================================================ */
 var DunesArt = (function(){
 var A = WinterArt, perlin = A.perlin, mixc = A.mixc, mulberry = A.mulberry;
@@ -4745,8 +4747,10 @@ var CRESTS = [
  {c:[[-760, 560, 3], [-560, 505, 24], [-400, 440, 20], [-320, 350, 3]], w:.16, s:.46, m:.6}
 ];
 var WX = .94, WZ = -.34;          // the way the wind blows (left to right, a little toward us)
-// Crest lines as short straight pieces. T (the stage of the day) moves them a
-// little downwind, and their bends along them.
+// Crest lines as short straight pieces. T (the stage of the day) moves the near
+// ones a little downwind, and their bends along them. Anything that stands
+// against the sky stays put: as one stage fades into the next, a moved skyline
+// would show the old one as a rim of the wrong light.
 function segments(T){
   var out = [];
   CRESTS.forEach(function(d, n){
@@ -4765,11 +4769,11 @@ function segments(T){
       v[3] = len;
     });
     pts.forEach(function(v){
-      var e = Math.min(1, v[2]/60), s = d.m;
+      var e = Math.min(1, v[2]/60), s = d.m, Tz = T*(1 - sm(360, 600, v[1]));
       // Wandering, so no crest is a ruled curve; it travels along the crest with the wind.
-      var w1 = perlin(v[3]/(210*s) - T*.16, 3.3 + n*7.1, 61)*34*s + perlin(v[3]/(70*s) - T*.3, 9.7 + n*3.3, 62)*8*s;
-      v[0] += (w1 + T*5*s)*e; v[1] += w1*.5*e;
-      v[2] = Math.max(1, v[2]*(1 + .16*perlin(v[3]/(330*s) - T*.1, 5.5 + n*4.7, 63)));
+      var w1 = perlin(v[3]/(210*s) - Tz*.16, 3.3 + n*7.1, 61)*34*s + perlin(v[3]/(70*s) - Tz*.3, 9.7 + n*3.3, 62)*8*s;
+      v[0] += (w1 + Tz*7*s)*e; v[1] += w1*.5*e;
+      v[2] = Math.max(1, v[2]*(1 + .16*perlin(v[3]/(330*s) - Tz*.1, 5.5 + n*4.7, 63)));
     });
     for(var j = 0; j < pts.length - 1; j++){
       var a = pts[j], b = pts[j + 1], Hm = Math.max(a[2], b[2]);
@@ -4801,7 +4805,7 @@ function height(x, z, segs, T){
   // Small dunes riding on the gentler flanks and across the hollows.
   if(z < 5200){
     var f = 1 - sm(2600, 5200, z), wx = x + 60*perlin(x/240, z/240, 71), wz = z + 60*perlin(x/240 + 7, z/240, 72);
-    var q = frac((wx*.9 - wz*.42)/(150 + z*.02) + .55*perlin(wx/210, wz/210, 73) - T*.06);
+    var q = frac((wx*.9 - wz*.42)/(150 + z*.02) + .55*perlin(wx/210, wz/210, 73) - T*.06*(1 - sm(500, 900, z)));
     var pr = q < .74 ? Math.pow(q/.74, 1.4) : 1 - (q - .74)/.26;
     h += f*(1 - .9*sm(36, 120, best))*(2.5 + 5.5*sm(-.2, .5, perlin(x/420, z/420, 74)))*pr*sm(160, 420, z + 120);
     h += 5*f*perlin(x/170, z/170, 75);
@@ -4942,9 +4946,9 @@ function paintTerrain(g, S, img, light, cFrom, cTo){
           if(nb) al += (al0*NIGHT[a] - al)*nb;
           var v = al*grain*(sun[a]*lam + sky[a]*up + bk[a]*bw + sun[a]*SAND[a]*light.bounce*bo);
           v = aces(v*e); v += (fog[a] - v)*ft; v *= 255;
-          D[o + a] = keep ? D[o + a]*keep + v*(1 - keep) : v;
+          D[o + a] = keep ? (D[o + a]*keep + v*Math.max(0, cov - keep))/Math.max(keep, cov) : v;
         }
-        D[o + 3] = Math.max(D[o + 3], 255*(keep ? keep + (1 - keep)*cov : cov));
+        D[o + 3] = 255*Math.max(keep, cov);
       }
       ybuf = ys;
       if(ybuf <= 0) break;
@@ -5039,11 +5043,11 @@ function milkyWay(cv, k, onDone){
   }
   step1();
 }
-// Where sand blows off the crests: points along the near dune and the one
+// Where sand blows off the summits: the near dune and the one
 // behind it, as they stand on screen.
 function crests(){
   var segs = segments(2), out = [];
-  [[0, 560], [0, 1200], [0, 1720], [2, 3050]].forEach(function(w){
+  [[0, 1720], [2, 3050]].forEach(function(w){
     var b = null;
     segs.forEach(function(g){ if(g.n === w[0] && (!b || Math.abs(g.z - w[1]) < Math.abs(b.z - w[1]))) b = g; });
     if(b) out.push([Math.round(800 + F*b.x/b.z), Math.round(HOR - F*(b.h - CAMH)/b.z)]);
@@ -5081,7 +5085,7 @@ function dunesSun(p){
   for(var i = 1; i < DUNES_SUN.length; i++) if(p <= DUNES_SUN[i][0]){ var a = DUNES_SUN[i - 1], b = DUNES_SUN[i], t = smooth(0, 1, (p - a[0])/((b[0] - a[0]) || 1)); return [lerp(a[1], b[1], t), lerp(a[2], b[2], t)]; }
   var l = DUNES_SUN[DUNES_SUN.length - 1]; return [l[1], l[2]];
 }
-var DUNES_ART_VERSION = "d6";
+var DUNES_ART_VERSION = "d7";
 var DUNES_SPEC = {id:"dunes", ver:DUNES_ART_VERSION, n:DUNES_LIGHTS.length,
   // Every stage has its own sand (the wind has been at it since the last)
   // and its own light and shadows.
