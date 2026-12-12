@@ -1658,6 +1658,8 @@ function mount(host, id, opts){
     resize:function(){
       if(measure(ctx) && inst.resize){ inst.resize(); last = null; if(ctx.state) api.update(ctx.state); }
     },
+    // On a clearly bigger screen now than the one it was painted for.
+    outgrown:function(){ return !!ctx.artK && !ctx.thumb && !(window.matchMedia && matchMedia("(pointer: coarse)").matches) && artScale(ctx) > ctx.artK*1.15; },
     tones:function(){ return inst.tones(); },
     destroy:function(){ ctx.alive = false; cancelAnimationFrame(ticker); ctx.timers.forEach(clearTimeout); ctx.timers = []; svg.remove();
       if(inst.destroy) inst.destroy(); }
@@ -1753,7 +1755,7 @@ function makeClouds(ctx, items, o){
   wrap.appendChild(stage); ctx.host.appendChild(wrap);
   var dpr = window.devicePixelRatio || 1;
   // Clouds are soft, so a lower resolution than the screen's loses nothing.
-  var k = clamp((ctx.view.s || 1)*dpr*.6, .35, .9), P = WinterArt.perlin, list = [], col = null, motionOn = true;
+  var k = clamp((ctx.view.s || 1)*dpr*.6, .35, artScale(ctx) > 1.2 ? 1.4 : .9), P = WinterArt.perlin, list = [], col = null, motionOn = true;
   function fit(){
     var v = ctx.view, s = v.s || 1;
     stage.style.transform = "translate(" + ((v.w - 1600*s)/2).toFixed(1) + "px," + ((v.h - 900*s)/2).toFixed(1) + "px) scale(" + s.toFixed(4) + ")";
@@ -2412,9 +2414,9 @@ function height(x, z){
 }
 // A light blur across the render columns (each column is rendered on its own,
 // which leaves faint vertical streaks on steep faces). Sky pixels untouched.
-function smoothColumns(img){
-  var W = img.width, Hh = img.height, D = img.data, row = new Uint8ClampedArray(W*4);
-  for(var y = 0; y < Hh; y++){
+function smoothColumns(img, from, to){
+  var W = img.width, Hh = Math.min(img.height, to === undefined ? img.height : to), D = img.data, row = new Uint8ClampedArray(W*4);
+  for(var y = from || 0; y < Hh; y++){
     var o = y*W*4;
     row.set(D.subarray(o, o + W*4));
     for(var x = 1; x < W - 1; x++){
@@ -2571,7 +2573,9 @@ function P(g, pts, fill){ g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); for(var
    devices.) scale: the spare's size against the painting; smaller = softer. */
 var spare = null;
 function softly(g, scale, draw){
-  var W = g.canvas.width, H = g.canvas.height, w = Math.max(1, Math.round(W*scale)), h = Math.max(1, Math.round(H*scale));
+  var W = g.canvas.width, H = g.canvas.height;
+  if(W > 1920) scale *= 1920/W;      // as soft at 4K as at any other size
+  var w = Math.max(1, Math.round(W*scale)), h = Math.max(1, Math.round(H*scale));
   if(!spare) spare = document.createElement("canvas");
   if(spare.width !== w || spare.height !== h){ spare.width = w; spare.height = h; }
   var o = spare.getContext("2d"), t = g.getTransform ? g.getTransform() : null, sx = w/W, sy = h/H;
@@ -3074,9 +3078,11 @@ function windowLights(k, light, flick){
   }
   return list;
 }
-function paintScene(g, light){
+// In steps, to be run in order, each in its own moment: {steps, out}.
+function paintSteps(g, light){
   var out = {smoke:[], lamps:[]}, r = mulberry(77), x, k;
-  var night = !!light.night;
+  var night = !!light.night, pe = pathEdges(), items = null;
+  var steps = [function(){
   // The village's snowfield.
   var grd = g.createLinearGradient(0, 590, 0, 900);
   grd.addColorStop(0, rgbs(shadeC(SNOW, .75, .62, light, .3))); grd.addColorStop(1, rgbs(shadeC(SNOW, .7, .6, light, .05)));
@@ -3092,8 +3098,8 @@ function paintScene(g, light){
     if(x > 740 && x < 870 && r() < .8) continue;   // a gap behind the chapel
     spruce(g, x, groundY(x) + 4, 26 + r()*34, light, {seed:1000 + Math.round(x), snow:1, haze:.42});
   }
+  }];
   // The trodden path, on the village's ground (its near end comes later).
-  var pe = pathEdges();
   function pathFill(clip){
     g.save();
     if(clip){ g.beginPath(); clip(); g.clip(); }
@@ -3115,12 +3121,15 @@ function paintScene(g, light){
   }
   function aboveFront(){ g.moveTo(-20, 0); g.lineTo(1620, 0); for(var xx = 1620; xx >= -20; xx -= 10) g.lineTo(xx, frontY(xx)); g.closePath(); }
   function belowFront(){ g.moveTo(-20, 900); for(var xx = -20; xx <= 1620; xx += 10) g.lineTo(xx, frontY(xx)); g.lineTo(1620, 900); g.closePath(); }
+  steps.push(function(){
   pathFill(aboveFront);
-
-  var items = village();
+  items = village();
   // Their shadows on the snow first, then the things themselves.
   softly(g, .2, function(o){ items.forEach(function(it){ if(it.kind !== "lamp") throwShadow(o, it.x + (it.kind === "tree" ? 0 : it.w*.35), it.y, it.w, it.h*(it.kind === "tree" ? 1 : .6), light); }); });
-  items.forEach(function(it){
+  });
+  // (A third of the village at a time.)
+  [0, 1, 2].forEach(function(part){ steps.push(function(){
+  items.slice(Math.round(items.length*part/3), Math.round(items.length*(part + 1)/3)).forEach(function(it){
     var res = drawItem(g, it, light);
     if(it.kind === "lamp"){ var lp = lanternPost(g, it.x, it.y, it.s, light, 0); out.lamps.push(lp); if(night) lightPool(g, lp[0] + 6*it.s, lp[3] + 4*it.s, 80*it.s, 20*it.s, .85); }
     if(res){
@@ -3129,6 +3138,8 @@ function paintScene(g, light){
     }
   });
 
+  }); });
+  steps.push(function(){
   // The near slope of snow.
   var fg = g.createLinearGradient(0, 740, 0, 900);
   fg.addColorStop(0, rgbs(shadeC(SNOW, .85, .62, light))); fg.addColorStop(1, rgbs(shadeC(SNOW, .7, .64, light)));
@@ -3161,6 +3172,8 @@ function paintScene(g, light){
       g.fillRect(sx, sy, sz, sz);
     }
   }
+  });
+  steps.push(function(){
   // Fences, rocks and shrubs at the front.
   var f1 = []; for(var i2 = 0; i2 < 16; i2++){ var fx = 140 + i2*34; f1.push([fx, frontY(fx) - 2 + i2*.4, .85 + i2*.01]); }
   fence(g, f1, light);
@@ -3171,10 +3184,13 @@ function paintScene(g, light){
   g.fillStyle = rgbs(shadeC(SNOW, .9, .62, light));
   [[112, 826, 62, 22], [186, 842, 44, 16]].forEach(function(e){ g.beginPath(); g.ellipse(e[0], e[1], e[2], e[3], 0, 0, Math.PI*2); g.fill(); });
   shrub(g, 300, 866, 1.15, light, 5); shrub(g, 380, 878, .85, light, 6); shrub(g, 742, 884, 1, light, 7); shrub(g, 1180, 894, 1.2, light, 8);
+  });
+  steps.push(function(){
   // Big framing spruces, with their shadows.
   softly(g, .12, function(o){ FRAMING.forEach(function(t){ throwShadow(o, t[0], t[1], t[2]*.5, t[2], light); }); });
   framing(g, light);
-  return out;
+  });
+  return {steps:steps, out:out};
 }
 
 
@@ -3191,7 +3207,7 @@ function peaks(g){
   list.sort(function(a, b){ return a[1] - b[1]; });
   return list.slice(0, 4);
 }
-return {terrainGrid:terrainGrid, shadows:shadows, paintTerrain:paintTerrain, smoothColumns:smoothColumns, paintScene:paintScene, windowLights:windowLights, shadeC:shadeC, peaks:peaks, frontY:frontY, perlin:perlin, rgbs:rgbs, mulberry:mulberry, P:P, mixc:mixc, lerpP:lerpP, softly:softly};
+return {terrainGrid:terrainGrid, shadows:shadows, paintTerrain:paintTerrain, smoothColumns:smoothColumns, paintSteps:paintSteps, windowLights:windowLights, shadeC:shadeC, peaks:peaks, frontY:frontY, perlin:perlin, rgbs:rgbs, mulberry:mulberry, P:P, mixc:mixc, lerpP:lerpP, softly:softly};
 })();
 
 // The light at each stage of the day: morning, afternoon, sunset, a moonlit
@@ -3249,7 +3265,19 @@ var ArtStore = (function(){
       catch(e){ res(null); }
     }); }, function(){ return null; });
   }
-  function put(key, val){ db().then(function(d){ try{ d.transaction("frames", "readwrite").objectStore("frames").put(val, key); }catch(e){} }, function(){}); }
+  // Both say whether it worked, quietly.
+  function put(key, val){
+    return db().then(function(d){ return new Promise(function(res){
+      try{ var tx = d.transaction("frames", "readwrite"); tx.objectStore("frames").put(val, key); tx.oncomplete = function(){ res(true); }; tx.onerror = tx.onabort = function(){ res(false); }; }
+      catch(e){ res(false); }
+    }); }, function(){ return false; });
+  }
+  function keys(prefix){
+    return db().then(function(d){ return new Promise(function(res){
+      try{ var rq = d.transaction("frames", "readonly").objectStore("frames").getAllKeys(IDBKeyRange.bound(prefix, prefix + "\uffff")); rq.onsuccess = function(){ res(rq.result || []); }; rq.onerror = function(){ res([]); }; }
+      catch(e){ res([]); }
+    }); }, function(){ return []; });
+  }
   function prune(prefix, keep){
     db().then(function(d){
       try{
@@ -3258,31 +3286,84 @@ var ArtStore = (function(){
       }catch(e){}
     }, function(){});
   }
-  return {get:get, put:put, prune:prune};
+  return {get:get, put:put, keys:keys, prune:prune};
 })();
-var artCaches = {}, artPruned = {};
+/* How finely to paint: as finely as the screen can show, up to 4K. (By the
+   screen, not the window: a window goes full screen.) Phones, tablets and
+   machines with little memory stay at up to 1920 across. */
+function artScale(ctx){
+  if(ctx.thumb) return .2;
+  var dpr = window.devicePixelRatio || 1, s = ctx.view.s || 1;
+  if((window.matchMedia && matchMedia("(pointer: coarse)").matches) || (navigator.deviceMemory || 8) < 4) return Math.round(clamp(s*dpr*.85, .5, 1.2)*20)/20;
+  return Math.round(clamp(Math.max(s, screen.width/W || 0, screen.height/H || 0)*dpr, .5, 2.4)*20)/20;
+}
+/* Only the stages on screen are in memory at full size: a 4K one is 33 MB. The
+   others wait on the device, and a small copy of each (ART_LOW) stands in for
+   the moment it takes to fetch them. The very first time, a quick small
+   painting shows while the full one is made. */
+var artCaches = {}, artPruned = {}, ART_LOW = .6;
 function artNotify(c, i){ c.listeners = c.listeners.filter(function(fn){ return fn(i) !== false; }); }
+function artDrop(fr){ if(!fr) return; if(fr.close) fr.close(); else fr.width = fr.height = 0; }
 function artCacheFor(spec, k){
   var key = spec.id + ":" + k.toFixed(2), c = artCaches[key];
   if(c){ c.users = (c.users || 0) + 1; return c; }
   var base = spec.id + ":" + spec.ver + ":" + k.toFixed(2);
-  c = artCaches[key] = {spec:spec, k:k, base:base, frames:[], queue:[], busy:false, listeners:[], ready:false, started:false, meta:null, want:null, thumb:k < .3, users:1};
+  c = artCaches[key] = {spec:spec, k:k, base:base, frames:[], low:[], have:[], loading:[], drafted:[], queue:[], busy:false, listeners:[], ready:false, started:false, meta:null, want:null, thumb:k < .3, users:1, big:k > ART_LOW*1.4};
+  // Moved to a bigger screen: the paintings made for the last one stand in.
+  if(c.big) Object.keys(artCaches).forEach(function(o){
+    o = artCaches[o];
+    if(o === c || o.spec !== spec || o.thumb) return;
+    for(var i = 0; i < spec.n; i++) if(!c.low[i] && (o.frames[i] || o.low[i])) c.low[i] = artSmall(o.frames[i] || o.low[i]);
+  });
   if(!artPruned[spec.id]){ artPruned[spec.id] = true; ArtStore.prune(spec.id + ":", spec.id + ":" + spec.ver + ":"); }
-  // Saved renders first: if every stage is there, nothing needs painting.
-  ArtStore.get(base + ":meta").then(function(meta){
-    if(!meta || !window.createImageBitmap) return null;
-    c.meta = meta;
-    var all = []; for(var i = 0; i < spec.n; i++) all.push(i);
-    return Promise.all(all.map(function(i){
-      return ArtStore.get(base + ":" + i).then(function(blob){
-        if(!blob) return null;
-        return createImageBitmap(blob).then(function(bm){ if(!c.frames[i]){ c.frames[i] = bm; artNotify(c, i); } });
-      }).catch(function(){});
-    }));
+  // Saved renders first: only what isn't there gets painted.
+  Promise.all([ArtStore.keys(base + ":"), ArtStore.get(base + ":meta")]).then(function(r){
+    if(!r[1] || !window.createImageBitmap) return;
+    c.meta = r[1];
+    r[0].forEach(function(name){ var m = /:(s?)(\d+)$/.exec(String(name)); if(!m) return; if(m[1]) artLoadLow(c, +m[2]); else c.have[+m[2]] = true; });
   }).catch(function(){}).then(function(){
-    for(var i = 0; i < spec.n; i++) if(!c.frames[i]){ artStart(c); break; }
+    c.looked = true;
+    if(c.want) artWant(c, c.want);
+    if(c.thumb) return;
+    for(var i = 0; i < spec.n; i++) if(!c.have[i]){ artStart(c); break; }
   });
   return c;
+}
+function artLoadLow(c, i){
+  ArtStore.get(c.base + ":s" + i).then(function(b){ return b && createImageBitmap(b); }).then(function(bm){
+    if(!bm) return;
+    if(c.low[i] || c.gone){ bm.close(); return; }
+    c.low[i] = bm; artNotify(c, i);
+  }).catch(function(){});
+}
+function artSmall(fr){
+  var cv = document.createElement("canvas"); cv.width = Math.round(W*ART_LOW); cv.height = Math.round(H*ART_LOW);
+  var g = cv.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(fr, 0, 0, cv.width, cv.height);
+  return cv;
+}
+// The small copy of a stage, from its full painting.
+function artMakeLow(c, i){
+  if(!c.big || !c.frames[i] || c.low[i] && c.low[i].full) return;
+  var cv = artSmall(c.frames[i]);
+  cv.full = true; c.low[i] = cv;
+  setTimeout(function(){ try{ cv.toBlob(function(b){ if(b) ArtStore.put(c.base + ":s" + i, b); }, "image/webp", .9); }catch(e){} }, 60);
+}
+function artLoad(c, i){
+  if(c.loading[i]) return;
+  c.loading[i] = true;
+  ArtStore.get(c.base + ":" + i).then(function(b){ return b ? createImageBitmap(b) : null; }).catch(function(){ return null; }).then(function(bm){
+    c.loading[i] = false;
+    if(c.gone){ if(bm) bm.close(); return; }
+    if(!bm){ c.have[i] = false; artStart(c); artWant(c, c.want || [i]); return; }   // lost or unreadable: paint it again
+    if(c.frames[i]) bm.close();
+    else{ c.frames[i] = bm; if(!c.low[i]) artMakeLow(c, i); artNotify(c, i); }
+    artTrim(c);
+  });
+}
+// Let go of the full paintings that aren't on screen (they're on the device).
+function artTrim(c){
+  if(c.thumb || !c.want) return;
+  for(var i = 0; i < c.spec.n; i++) if(c.frames[i] && (c.have[i] || c.noStore && c.big) && c.want.indexOf(i) < 0){ artDrop(c.frames[i]); c.frames[i] = null; }
 }
 // Each mount holds its cache; when the last lets go, the stages leave memory
 // (they're kept on the device, so coming back is quick) and painting stops.
@@ -3291,33 +3372,74 @@ function artRelease(c){
   if(c.users || c.thumb) return;
   setTimeout(function(){
     if(c.users) return;
-    c.queue = [];
+    c.queue = []; c.gone = true;
     var key = c.spec.id + ":" + c.k.toFixed(2);
     if(artCaches[key] === c) delete artCaches[key];
-    c.frames.forEach(function(f){ if(f && f.close) f.close(); });
-    c.frames = [];
+    c.frames.concat(c.low).forEach(artDrop);
+    c.frames = []; c.low = [];
   }, 4000);
 }
 function artStart(c){
   if(c.started) return;
   c.started = true;
-  if(!c.thumb) for(var i = 0; i < c.spec.n; i++) if(!c.frames[i] && c.queue.indexOf(i) < 0) c.queue.push(i);
+  if(!c.thumb) for(var i = 0; i < c.spec.n; i++) if(!c.frames[i] && !c.have[i] && c.queue.indexOf(i) < 0) c.queue.push(i);
   if(c.want) artWant(c, c.want);
   var go = function(){ c.ready = true; artPump(c); };
-  if(c.spec.prep) c.spec.prep(c, go); else go();
+  artDraft(c, function(){ if(c.gone) return; if(c.spec.prep) c.spec.prep(c, go); else go(); });
 }
-// The stages on screen go to the front of the queue.
+// A quick small painting of what's on screen, so it isn't empty meanwhile.
+function artDraft(c, then){
+  var need = (c.want || []).filter(function(i, n, a){ return a.indexOf(i) === n && !c.frames[i] && !c.low[i] && !c.have[i]; });
+  if(!c.big || !need.length){ then(); return; }
+  var d = {spec:c.spec, k:ART_LOW}, next = function(){
+    if(c.gone || !need.length){ then(); return; }
+    var i = need.shift(), cv = document.createElement("canvas"); cv.width = Math.round(W*ART_LOW); cv.height = Math.round(H*ART_LOW);
+    try{ c.spec.paint(d, i, cv, function(){ if(!c.low[i] && !c.gone){ c.low[i] = cv; artNotify(c, i); } next(); }); }catch(e){ next(); }
+  };
+  try{ if(c.spec.prep) c.spec.prep(d, next); else next(); }catch(e){ then(); }
+}
+// The stages on screen: fetched if they're on the device, else at the front of the queue.
 function artWant(c, want){
   c.want = want;
-  if(!c.started) return;
-  want.slice().reverse().forEach(function(i){ var q = c.queue.indexOf(i); if(q >= 0) c.queue.splice(q, 1); if(!c.frames[i]) c.queue.unshift(i); });
+  if(!c.looked) return;
+  want.slice().reverse().forEach(function(i){
+    var q = c.queue.indexOf(i); if(q >= 0) c.queue.splice(q, 1);
+    if(c.frames[i]) return;
+    if(c.have[i]) artLoad(c, i); else{ c.queue.unshift(i); if(!c.started) setTimeout(function(){ artStart(c); }, 0); }
+  });
+  artTrim(c);
   if(c.ready) artPump(c);
 }
+// Painting steps one at a time, each finished (drawn, not just queued up: the
+// one-pixel read makes the canvas draw it now) before the next, so the
+// drawing work is spread out instead of landing all at once.
+function artSteps(cx, steps, done){
+  var s = 0;
+  (function next(){
+    try{ steps[s](); cx.getImageData(0, 0, 1, 1); }catch(e){}
+    s++;
+    setTimeout(s < steps.length ? next : done, 0);
+  })();
+}
+// All painted and saved: let go of what only the painting needed (a 4K
+// landscape is a lot of numbers). It's worked out again if ever needed.
+function artRest(c){
+  if(c.thumb || c.busy || !c.ready) return;
+  for(var i = 0; i < c.spec.n; i++) if(!c.have[i]) return;
+  c.grid = null; c.ready = c.started = false;
+}
 function artPump(c){
-  while(c.queue.length && c.frames[c.queue[0]]) c.queue.shift();
-  if(c.busy || !c.queue.length || !c.ready) return;
-  var i = c.queue.shift();
+  while(c.queue.length && (c.frames[c.queue[0]] || c.have[c.queue[0]])) c.queue.shift();
+  if(c.busy || !c.queue.length || !c.ready || c.gone) return;
   c.busy = true;
+  // Jumped to an hour with nothing to show yet: a quick small painting first.
+  var at = c.queue[0];
+  if(c.big && c.want && c.want.indexOf(at) >= 0 && !c.low[at] && !c.drafted[at]){
+    c.want.forEach(function(w){ c.drafted[w] = true; });
+    artDraft(c, function(){ c.busy = false; artPump(c); });
+    return;
+  }
+  var i = c.queue.shift();
   var cv = document.createElement("canvas"); cv.width = Math.round(1600*c.k); cv.height = Math.round(900*c.k);
   // (Each painter also catches errors in its own slices: a step that fails
   // is skipped, so a stage is never left "busy" for good.)
@@ -3326,11 +3448,19 @@ function artPump(c){
   try{ c.spec.paint(c, i, cv, function(meta){
     if(settled) return; settled = true;
     if(!c.meta && meta){ c.meta = meta; ArtStore.put(c.base + ":meta", meta); }
-    c.frames[i] = cv; c.busy = false;
+    c.busy = false;
+    if(c.gone){ artDrop(cv); return; }
+    c.frames[i] = cv;
     artNotify(c, i);
-    // Keep it for next time.
-    try{ cv.toBlob(function(b){ if(b) ArtStore.put(c.base + ":" + i, b); }, "image/webp", .9); }catch(e){}
-    artPump(c);
+    // Keep it for next time; once it's safely there it can leave memory. Big
+    // ones are saved before the next is started, so they don't pile up.
+    var kept = function(ok){ if(ok) c.have[i] = true; else c.noStore = true; artTrim(c); if(c.big) artPump(c); artRest(c); };
+    setTimeout(function(){
+      if(c.gone) return;
+      artMakeLow(c, i);
+      setTimeout(function(){ try{ cv.toBlob(function(b){ if(b) ArtStore.put(c.base + ":" + i, b).then(kept); else kept(false); }, "image/webp", .92); }catch(e){ kept(false); } }, c.big ? 120 : 0);
+    }, c.big ? 60 : 0);
+    if(!c.big) artPump(c);
   }); }catch(e){ failed(); }
 }
 /* A canvas showing a painted scene's stages, one dissolving into the next.
@@ -3339,16 +3469,18 @@ function artPump(c){
    after). Sized by CSS exactly like the drawing ("cover" = the SVG's "slice"),
    so it lines up at any size without measuring. */
 function artLand(ctx, stageAt){
+  ctx.artK = artScale(ctx);
   var cv = document.createElement("canvas"), shown = "", firstIn = false;
   cv.setAttribute("aria-hidden", "true");
   cv.style.cssText = "position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none;opacity:0";
   ctx.host.appendChild(cv);
   return {
     show:function(cache, p){
-      var st = stageAt(p), n = cache.spec.n, fi = cache.frames[st.i], fj = cache.frames[st.j];
+      function frame(i){ return cache.frames[i] || cache.low[i]; }
+      var st = stageAt(p), n = cache.spec.n, fi = frame(st.i), fj = frame(st.j);
       if(!fi && !fj){
         // Not painted yet: the nearest stage that is, if any.
-        for(var d = 1; d < n && !fi; d++) fi = cache.frames[st.i - d] ? (st.i -= d, cache.frames[st.i]) : cache.frames[st.i + d] ? (st.i += d, cache.frames[st.i]) : null;
+        for(var d = 1; d < n && !fi; d++) fi = frame(st.i - d) ? (st.i -= d, frame(st.i)) : frame(st.i + d) ? (st.i += d, frame(st.i)) : null;
         if(!fi) return;
         st.j = st.i; st.t = 0;
       }else if(!fi){ st.i = st.j; fi = fj; st.t = 0; }
@@ -3357,13 +3489,17 @@ function artLand(ctx, stageAt){
       // every ten seconds or so over a working day.
       var t = st.j === st.i ? 0 : Math.round(st.t*250)/250;
       if(t >= 1){ st.i = st.j; fi = fj; t = 0; }
-      var key = t ? st.i + ">" + st.j + "@" + t : String(st.i);
+      // No larger than the screen shows it (a big painting squeezed into a
+      // small window by the GPU would shimmer).
+      var fw = t ? Math.max(fi.width, fj.width) : fi.width, w = Math.min(fw, Math.ceil(W*(ctx.view.s || 1)*(window.devicePixelRatio || 1))), h = Math.round(w*H/W);
+      var key = st.i + ":" + fi.width + (t ? ">" + st.j + ":" + fj.width + "@" + t : "") + " " + w;
       if(key !== shown){
         shown = key;
-        if(cv.width !== fi.width || cv.height !== fi.height){ cv.width = fi.width; cv.height = fi.height; }
+        if(cv.width !== w || cv.height !== h){ cv.width = w; cv.height = h; }
         var g = cv.getContext("2d");
-        g.globalCompositeOperation = "copy"; g.globalAlpha = 1 - t; g.drawImage(fi, 0, 0);
-        if(t){ g.globalCompositeOperation = "lighter"; g.globalAlpha = t; g.drawImage(fj, 0, 0); }
+        g.imageSmoothingQuality = "high";
+        g.globalCompositeOperation = "copy"; g.globalAlpha = 1 - t; g.drawImage(fi, 0, 0, w, h);
+        if(t){ g.globalCompositeOperation = "lighter"; g.globalAlpha = t; g.drawImage(fj, 0, 0, w, h); }
       }
       if(!firstIn){
         firstIn = true;
@@ -3395,14 +3531,15 @@ var WINTER_SPEC = {id:"winter", ver:WINTER_ART_VERSION, n:WINTER_LIGHTS.length,
       var t0 = performance.now();
       while(col < g.cols && performance.now() - t0 < 10){ try{ WinterArt.paintTerrain(g, img, light, col, col + 24); }catch(e){} col += 24; }
       if(col < g.cols){ setTimeout(chunk, 0); return; }
-      setTimeout(function(){
-        try{ WinterArt.smoothColumns(img); cx.putImageData(img, 0, 0); }catch(e){}
-        setTimeout(function(){
-          cx.setTransform(c.k, 0, 0, c.k, 0, 0);
-          var out = null;
-          try{ out = WinterArt.paintScene(cx, light); }catch(e){}
-          done({out:out || {smoke:[], lamps:[]}, peaks:c.peaks});
-        }, 0);
+      var y = 0;
+      setTimeout(function smoothing(){
+        try{ WinterArt.smoothColumns(img, y, y + 400); }catch(e){}
+        y += 400;
+        if(y < img.height){ setTimeout(smoothing, 0); return; }
+        cx.putImageData(img, 0, 0);
+        cx.setTransform(c.k, 0, 0, c.k, 0, 0);
+        var job = WinterArt.paintSteps(cx, light);
+        artSteps(cx, job.steps, function(){ done({out:job.out, peaks:c.peaks}); });
       }, 0);
     })();
   }};
@@ -3560,7 +3697,7 @@ function buildWinter(ctx){
 
   // Render resolution: sharp on this screen, capped to keep memory sensible.
   var dpr = window.devicePixelRatio || 1;
-  var k = ctx.thumb ? .2 : Math.round(clamp((ctx.view.s || 1)*dpr*.85, .5, 1.2)*20)/20;
+  var k = artScale(ctx);
   var cache = artCacheFor(WINTER_SPEC, k), lastP = 0, cur = null;
   function showLand(p){ land.show(cache, p); }
   function meta(key){ return key === "peaks" && cache.peaks ? cache.peaks : cache.meta ? cache.meta[key] : null; }
@@ -4543,15 +4680,8 @@ var COUNTRY_ART_VERSION = "c3";
 var COUNTRY_SPEC = {id:"countryside", ver:COUNTRY_ART_VERSION, n:COUNTRY_LIGHTS.length,
   paint:function(c, i, cv, done){
     var cx = cv.getContext("2d"); cx.setTransform(c.k, 0, 0, c.k, 0, 0);
-    var job = CountryArt.paintSteps(cx, COUNTRY_LIGHTS[i]), s = 0;
-    // One step at a time, each finished (drawn, not just queued up: the
-    // one-pixel read makes the canvas draw it now) before the next, so the
-    // drawing work is spread out instead of landing all at once.
-    (function chunk(){
-      try{ job.steps[s](); cx.getImageData(0, 0, 1, 1); }catch(e){}
-      s++;
-      if(s < job.steps.length) setTimeout(chunk, 0); else done({out:job.out});
-    })();
+    var job = CountryArt.paintSteps(cx, COUNTRY_LIGHTS[i]);
+    artSteps(cx, job.steps, function(){ done({out:job.out}); });
   }};
 
 function buildCountry(ctx){
@@ -4657,7 +4787,7 @@ function buildCountry(ctx){
 
   // Paint resolution: sharp on this screen, capped to keep memory sensible.
   var dpr = window.devicePixelRatio || 1;
-  var k = ctx.thumb ? .2 : Math.round(clamp((ctx.view.s || 1)*dpr*.85, .5, 1.2)*20)/20;
+  var k = artScale(ctx);
   var cache = artCacheFor(COUNTRY_SPEC, k), lastP = 0, cur = null;
   function onFrame(){
     if(!ctx.alive) return false;
@@ -4813,7 +4943,7 @@ function height(x, z, segs, T){
   return h;
 }
 function terrainGrid(k, T, onDone){
-  var cols = Math.round(1600*k), ratio = k >= .5 ? 1.0062 : 1.02, steps = Math.ceil(Math.log(ZF/ZN)/Math.log(ratio));
+  var cols = Math.round(1600*k), ratio = k > 1.5 ? 1.0045 : k >= .5 ? 1.0062 : 1.02, steps = Math.ceil(Math.log(ZF/ZN)/Math.log(ratio));
   var Z = new Float32Array(steps), all = segments(T), near = []; 
   for(var j = 0; j < steps; j++){
     var z = Z[j] = ZN*Math.pow(ratio, j), xm = 900/F*z;
@@ -4857,10 +4987,10 @@ function sampleH(g, x, z){
   return a + (b - a)*fc;
 }
 // Cast shadows toward a sun (low suns throw the dunes' shadows a long way).
-// Only for sand that can be seen, and at larger sizes every other column:
+// Only for sand that can be seen, and at larger sizes not for every column:
 // the edges of a shadow are soft anyway.
 function shadows(g, L, onDone){
-  var st = g.steps, S = new Float32Array(g.cols*st).fill(1), by = g.k >= .7 ? 2 : 1, c = 0, last = 0;
+  var st = g.steps, S = new Float32Array(g.cols*st).fill(1), by = g.k > 1.5 ? 4 : g.k >= .7 ? 2 : 1, c = 0, last = 0;
   function column(c){
     var u = (c/g.k - 800)/F, top = 1e9;
     for(var j = 0; j < st; j++){
@@ -4881,7 +5011,7 @@ function shadows(g, L, onDone){
     var t0 = performance.now();
     while(c < g.cols && performance.now() - t0 < 12){
       column(c);
-      if(by === 2 && c >= 2) for(var j = 0, a = (c - 2)*st, m = a + st, b = c*st; j < st; j++){ var p = S[a + j], q = S[b + j]; S[m + j] = p < 0 ? q : q < 0 ? p : (p + q)/2; }
+      for(var m = 1; m < by && c; m++) for(var j = 0, a = (c - by)*st, b = c*st, t = m/by; j < st; j++){ var p = S[a + j], q = S[b + j]; S[a + m*st + j] = p < 0 ? q : q < 0 ? p : p + (q - p)*t; }
       last = c; c += by;
     }
     if(c < g.cols){ setTimeout(chunk, 0); return; }
@@ -5113,7 +5243,7 @@ function dunesSun(p){
   for(var i = 1; i < DUNES_SUN.length; i++) if(p <= DUNES_SUN[i][0]){ var a = DUNES_SUN[i - 1], b = DUNES_SUN[i], t = smooth(0, 1, (p - a[0])/((b[0] - a[0]) || 1)); return [lerp(a[1], b[1], t), lerp(a[2], b[2], t)]; }
   var l = DUNES_SUN[DUNES_SUN.length - 1]; return [l[1], l[2]];
 }
-var DUNES_ART_VERSION = "d7";
+var DUNES_ART_VERSION = "d8";
 var DUNES_SPEC = {id:"dunes", ver:DUNES_ART_VERSION, n:DUNES_LIGHTS.length,
   // Every stage has its own sand (the wind has been at it since the last)
   // and its own light and shadows.
@@ -5160,7 +5290,7 @@ function buildDunes(ctx){
   mwStage.appendChild(mwTurn); mwWrap.appendChild(mwStage); ctx.host.appendChild(mwWrap);
   function mwFit(){ var v = ctx.view, s = v.s || 1; mwStage.style.transform = "translate(" + ((v.w - 1600*s)/2).toFixed(1) + "px," + ((v.h - 900*s)/2).toFixed(1) + "px) scale(" + s.toFixed(4) + ")"; }
   mwFit();
-  var dpr = window.devicePixelRatio || 1, skyK = ctx.thumb ? .2 : Math.round(clamp((ctx.view.s || 1)*dpr*.85, .5, 1.1)*20)/20;
+  var dpr = window.devicePixelRatio || 1, skyK = Math.min(1.6, artScale(ctx));
   function skyCanvas(w, h, x, y){
     var cv = document.createElement("canvas"); cv.width = Math.round(w*skyK); cv.height = Math.round(h*skyK);
     cv.style.cssText = "position:absolute;left:" + x + "px;top:" + y + "px;width:" + w + "px;height:" + h + "px";
@@ -5222,7 +5352,7 @@ function buildDunes(ctx){
     }, 3000);
   })();
 
-  var k = ctx.thumb ? .2 : Math.round(clamp((ctx.view.s || 1)*dpr*.85, .5, 1.2)*20)/20;
+  var k = artScale(ctx);
   var cache = artCacheFor(DUNES_SPEC, k), lastP = null, cur = null, blow = null;
   function buildBlow(pts){
     blow = makeClouds(ctx, pts.map(function(pt, n){
@@ -6871,7 +7001,18 @@ function updateGlass(){
   setProp("--scene-ink", useWhite ? "#fff" : "#16211F");
   setProp("--scene-shadow", useWhite ? "rgba(0,0,0,.45)" : "rgba(255,255,255,.55)");
 }
-window.addEventListener("resize", function(){ if(sceneInst){ sceneInst.resize(); } });
+var sceneGrow = 0;
+window.addEventListener("resize", function(){
+  if(!sceneInst) return;
+  sceneInst.resize();
+  // Moved to a bigger screen (a laptop's window onto a TV): painted again, finer.
+  clearTimeout(sceneGrow);
+  sceneGrow = setTimeout(function(){
+    if(!sceneInst || !sceneInst.outgrown || !sceneInst.outgrown()) return;
+    if(reduceMotion || document.hidden){ dropScenes(); sceneId = "none"; syncScene(); }
+    else{ sceneFadeNext = true; stepScene(); }
+  }, 600);
+});
 document.addEventListener("visibilitychange", function(){ if(!document.hidden && sceneInst){ sceneLast = Date.now(); stepScene(); } });
 
 // Settings > Scenes: a live thumbnail of each, plus the options.
