@@ -6830,7 +6830,10 @@ function renderClock(){
   var used = 1 - frac;
   var arc = document.getElementById("arc");
   if(arc){
-    arc.style.strokeDasharray = (CIRC*frac) + " " + CIRC;
+    // One dash as long as the whole ring, pushed along it: the circle's own end
+    // (at twelve) cuts it off, so that end can't move. (Its length used to
+    // change at once while the offset glided, and the end jerked every second.)
+    arc.style.strokeDasharray = CIRC + " " + CIRC;
     arc.style.strokeDashoffset = -(CIRC*used);
   }
   var hand = document.getElementById("hand");
