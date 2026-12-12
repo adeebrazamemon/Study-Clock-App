@@ -172,25 +172,20 @@
   .lbrow.me .bar i{background:var(--focus)}
   /* Studying right now: light runs along their bar. Locked in: it burns. */
   .lbrow .bar.now{position:relative;overflow:visible}
-  .lbrow .bar.now em{position:absolute;inset:0;border-radius:4px;overflow:hidden}
-  .lbrow .bar.now i{position:relative}
-  .lbrow .bar.now em b{position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(90deg,#0000 45%,var(--run) 92%,#0000)}
-  /* Bright over the filled part, coloured over the rest: it shows on any bar. */
-  .lbrow .bar.now em{--run:color-mix(in srgb,var(--focus) 80%,transparent)}
-  .lbrow .bar.now i + em{--run:color-mix(in srgb,var(--focus) 18%,#fff)}
-  .lbrow .bar.lock i{background:#D85A30}
-  .lbrow .bar.lock em{--run:#EF9F27}
-  .lbrow .bar.lock i + em{--run:#FFDD9A}
+  /* The light runs along the hours studied, never past them. */
+  .lbrow .bar.now i{position:relative;overflow:hidden;--run:color-mix(in srgb,var(--focus) 18%,#fff)}
+  .lbrow .bar.now i b{position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(90deg,#0000 45%,var(--run) 92%,#0000)}
+  .lbrow .bar.lock i{background:#D85A30;--run:#FFDD9A}
   .lbrow .bar svg{position:absolute;bottom:0;width:16px;height:20px;margin-left:-9px;overflow:visible;pointer-events:none}
   .lbrow .bar svg path{transform-box:fill-box;transform-origin:50% 100%}
   @container (max-width:300px){ .lbrow .bar svg{width:10px;height:12px;margin-left:-6px;bottom:-1px} }
   @media (prefers-reduced-motion:no-preference){
-    .lbrow .bar.now em b{animation:lbRun 2.4s linear var(--ph,0s) infinite}
-    .lbrow .bar.lock em b{animation-duration:1.2s}
+    .lbrow .bar.now i b{animation:lbRun 2.4s linear var(--ph,0s) infinite}
+    .lbrow .bar.lock i b{animation-duration:1.2s}
     .lbrow .bar svg path{animation:lbFlame .6s ease-in-out var(--ph,0s) infinite alternate}
     .lbrow .bar svg path + path{animation-duration:.4s}
   }
-  @media (prefers-reduced-motion:reduce){ .lbrow .bar.now em b{transform:none} }
+  @media (prefers-reduced-motion:reduce){ .lbrow .bar.now i b{transform:none} }
   @keyframes lbRun{to{transform:translateX(100%)}}
   @keyframes lbFlame{0%{transform:scale(1,.86) skewX(-4deg)}50%{transform:scale(.92,1.08) skewX(3deg)}100%{transform:scale(1.05,.95) skewX(-2deg)}}
   .lbrow .v{font-variant-numeric:tabular-nums;color:var(--muted);font-size:13px;text-align:right}
@@ -1379,7 +1374,7 @@
     <!-- A quick, no-guessing way to confirm a sideloaded APK actually
          updated -- bump this alongside build.gradle's versionName. -->
     <div class="appinfo">
-      <p class="hint" id="appversion">App version 4.8.5</p>
+      <p class="hint" id="appversion">App version 4.8.6</p>
       <a class="linklike" id="dl-apk"
          href="https://github.com/adeebrazamemon/Study-Clock-App/releases/latest/download/app-debug.apk">Download the Android app (APK)</a>
     </div>
@@ -2401,7 +2396,8 @@ function buildRain(ctx){
    pink sunset, a moonlit snowy night as the windows light up, and
    at your goal the northern lights.
    ============================================================ */
-var WinterArt = (function(){
+// (Painters are functions so that a worker can be handed a copy: see ArtPool.)
+function winterArtMaker(){
 
 var GX = new Float32Array([1, -1, 0, 0, .7071, -.7071, .7071, -.7071]);
 var GZ = new Float32Array([0, 0, 1, -1, .7071, .7071, -.7071, -.7071]);
@@ -3250,7 +3246,8 @@ function peaks(g){
   return list.slice(0, 4);
 }
 return {terrainGrid:terrainGrid, shadows:shadows, paintTerrain:paintTerrain, smoothColumns:smoothColumns, paintSteps:paintSteps, windowLights:windowLights, shadeC:shadeC, peaks:peaks, frontY:frontY, perlin:perlin, rgbs:rgbs, mulberry:mulberry, P:P, mixc:mixc, lerpP:lerpP, softly:softly};
-})();
+}
+var WinterArt = winterArtMaker();
 
 // The light at each stage of the day: morning, afternoon, sunset, a moonlit
 // night, and the night of the northern lights. Shadows on the snow follow
@@ -3500,7 +3497,7 @@ function artPump(c){
     setTimeout(function(){
       if(c.gone) return;
       artMakeLow(c, i);
-      setTimeout(function(){ try{ cv.toBlob(function(b){ if(b) ArtStore.put(c.base + ":" + i, b).then(kept); else kept(false); }, "image/webp", .92); }catch(e){ kept(false); } }, c.big ? 120 : 0);
+      setTimeout(function(){ try{ cv.toBlob(function(b){ if(b) ArtStore.put(c.base + ":" + i, b).then(kept); else kept(false); }, "image/webp", c.big ? .95 : .92); }catch(e){ kept(false); } }, c.big ? 120 : 0);
     }, c.big ? 60 : 0);
     if(!c.big) artPump(c);
   }); }catch(e){ failed(); }
@@ -4889,7 +4886,7 @@ function buildCountry(ctx){
    climbs from behind the dunes, with shooting stars. Every stage of the
    day the wind has moved the near crest and the ripples on a little.
    ============================================================ */
-var DunesArt = (function(){
+function dunesArtMaker(WinterArt){
 var A = WinterArt, perlin = A.perlin, mixc = A.mixc, mulberry = A.mulberry;
 function sm(a, b, v){ var t = (v - a)/(b - a); t = t < 0 ? 0 : t > 1 ? 1 : t; return t*t*(3 - 2*t); }
 function aces(v){ return Math.max(0, Math.min(1, (v*(2.51*v + .03))/(v*(2.43*v + .59) + .14))); }
@@ -4917,7 +4914,7 @@ var CRESTS = [
  {c:[[-30000, 25000, 1400], [-19000, 26000, 2000], [-11000, 26500, 1500], [-3000, 27000, 2100], [6000, 26500, 1600], [14000, 26000, 2200], [24000, 25500, 1700], [31000, 25000, 1000]], w:.34, s:.5, m:8},
  // Low dunes lying across the hollow in front of us.
  {c:[[-1500, 1250, 10], [-1080, 1130, 56], [-700, 1260, 44], [-430, 1430, 5]], w:.2, s:.52, m:.8},
- {c:[[-760, 560, 3], [-560, 505, 24], [-400, 440, 20], [-320, 350, 3]], w:.16, s:.46, m:.6}
+ {c:[[-760, 560, 3], [-560, 505, 9], [-400, 440, 8], [-320, 350, 3]], w:.16, s:.46, m:.6}
 ];
 var WX = .94, WZ = -.34;          // the way the wind blows (left to right, a little toward us)
 // Crest lines as short straight pieces. T (the stage of the day) moves the near
@@ -4944,33 +4941,34 @@ function segments(T){
     pts.forEach(function(v){
       var e = Math.min(1, v[2]/60), s = d.m, Tz = T*(1 - sm(360, 600, v[1]));
       // Wandering, so no crest is a ruled curve; it travels along the crest with the wind.
-      var w1 = perlin(v[3]/(210*s) - Tz*.16, 3.3 + n*7.1, 61)*34*s + perlin(v[3]/(70*s) - Tz*.3, 9.7 + n*3.3, 62)*8*s;
+      var w1 = perlin(v[3]/(210*s) - Tz*.16, 3.3 + n*7.1, 61)*34*s + perlin(v[3]/(70*s) - Tz*.3, 9.7 + n*3.3, 62)*2.5*s;
       v[0] += (w1 + Tz*7*s)*e; v[1] += w1*.5*e;
       v[2] = Math.max(1, v[2]*(1 + .16*perlin(v[3]/(330*s) - Tz*.1, 5.5 + n*4.7, 63)));
     });
     for(var j = 0; j < pts.length - 1; j++){
       var a = pts[j], b = pts[j + 1], Hm = Math.max(a[2], b[2]);
-      out.push({n:n, x:a[0], z:a[1], h:a[2], dx:b[0] - a[0], dz:b[1] - a[1], dh:b[2] - a[2], l2:(b[0] - a[0])*(b[0] - a[0]) + (b[1] - a[1])*(b[1] - a[1]) || 1,
+      out.push({n:n, a0:a[3] + n*900, al:b[3] - a[3], x:a[0], z:a[1], h:a[2], dx:b[0] - a[0], dz:b[1] - a[1], dh:b[2] - a[2], l2:(b[0] - a[0])*(b[0] - a[0]) + (b[1] - a[1])*(b[1] - a[1]) || 1,
         w:d.w, s:d.s, R:1.3*Hm/Math.min(d.w, d.s)});
     }
   });
   return out;
 }
 // Height at (x, z), from the pieces near enough to matter.
+var along = 0;                   // (and where along its crest that is)
 function height(x, z, segs, T){
-  var best = 0, second = 0, bn = -1;
+  var best = 0, second = 0, bn = -1; along = 0;
   for(var i = 0; i < segs.length; i++){
     var g = segs[i], px = x - g.x, pz = z - g.z, t = (px*g.dx + pz*g.dz)/g.l2;
     t = t < 0 ? 0 : t > 1 ? 1 : t;
-    var ex = px - g.dx*t, ez = pz - g.dz*t, d2 = ex*ex + ez*ez, r = z*.007;
+    var ex = px - g.dx*t, ez = pz - g.dz*t, d2 = ex*ex + ez*ez, r = z*.006;
     if(d2 > g.R*g.R) continue;
     var H = g.h + g.dh*t, d = Math.sqrt(d2), lee = d > 0 ? .5 + .5*(ex*WX + ez*WZ)/d : .5;
     var u = (Math.sqrt(d2 + r*r) - r)*(g.w + (g.s - g.w)*lee)/H;        // (the edge just blunt enough for the grid to catch)
     if(u >= 1.35) continue;
     var v = u < .6 ? 1 - u : .4*(1 - (u - .6)/.75)*(1 - (u - .6)/.75)*1; 
     v *= H;
-    if(g.n === bn){ if(v > best) best = v; }
-    else if(v > best){ second = Math.max(second, best); best = v; bn = g.n; }
+    if(g.n === bn){ if(v > best){ best = v; along = g.a0 + g.al*t; } }
+    else if(v > best){ second = Math.max(second, best); best = v; bn = g.n; along = g.a0 + g.al*t; }
     else if(v > second) second = v;
   }
   // Where two dunes meet, sand fills the crease.
@@ -4979,78 +4977,101 @@ function height(x, z, segs, T){
   if(z < 5200){
     var f = 1 - sm(2600, 5200, z), wx = x + 60*perlin(x/240, z/240, 71), wz = z + 60*perlin(x/240 + 7, z/240, 72);
     var q = frac((wx*.9 - wz*.42)/(150 + z*.02) + .55*perlin(wx/210, wz/210, 73) - T*.06*(1 - sm(500, 900, z)));
-    var pr = q < .74 ? Math.pow(q/.74, 1.4) : 1 - (q - .74)/.26;
+    var pr = q < .74 ? Math.pow(q/.74, 1.4) : 1 - (q - .74)/.26, pq = Math.abs(q - .74); if(pq < .07) pr -= (.07 - pq)*(.07 - pq)*21;
     h += f*(1 - .9*sm(36, 120, best))*(2.5 + 5.5*sm(-.2, .5, perlin(x/420, z/420, 74)))*pr*sm(160, 420, z + 120);
     h += 5*f*perlin(x/170, z/170, 75);
   }
   return h;
 }
-// (far: kept between stages, the ground further off than anything that shifts.)
-function terrainGrid(k, T, onDone, far){
-  var cols = Math.round(1600*k), ratio = k > 1.5 ? 1.0045 : k >= .5 ? 1.0062 : 1.02, steps = Math.ceil(Math.log(ZF/ZN)/Math.log(ratio));
-  var Z = new Float32Array(steps), all = segments(T), near = []; 
+/* The ground as a grid: a column for every column of the picture, rows further
+   and further apart. c0..c1: only those columns (the painting is shared out in
+   strips). far: kept between stages, the ground further off than anything that shifts. */
+var SLICE = 12;                  // milliseconds of work at a time
+function terrainGrid(k, T, onDone, far, c0, c1){
+  var cols = Math.round(1600*k), ratio = k > 1.5 ? 1.0038 : k >= .5 ? 1.005 : 1.02, steps = Math.ceil(Math.log(ZF/ZN)/Math.log(ratio));
+  // Loose sand can't hold a sharp crease: they're filled in, over this many columns each side.
+  var fills = [5, 3, 2, 1, 1].map(function(m){ return Math.max(1, Math.round(m*Math.max(.5, k))); }), edge = fills.reduce(function(a, b){ return a + b; }, 2);
+  c0 = Math.max(0, ((c0 || 0) - edge) & ~3); c1 = Math.min(cols, (c1 == null ? cols : c1) + edge);
+  var n = c1 - c0, Z = new Float32Array(steps), all = segments(T), near = [];
   for(var j = 0; j < steps; j++){
-    var z = Z[j] = ZN*Math.pow(ratio, j), xm = 900/F*z;
+    var z = Z[j] = ZN*Math.pow(ratio, j), xl = (c0/k - 810)/F*z, xr = (c1/k - 790)/F*z;
     near.push(all.filter(function(g){
-      return Math.min(g.z, g.z + g.dz) - g.R < z && Math.max(g.z, g.z + g.dz) + g.R > z && Math.min(g.x, g.x + g.dx) - g.R < xm && Math.max(g.x, g.x + g.dx) + g.R > -xm;
+      return Math.min(g.z, g.z + g.dz) - g.R < z && Math.max(g.z, g.z + g.dz) + g.R > z && Math.min(g.x, g.x + g.dx) - g.R < xr && Math.max(g.x, g.x + g.dx) + g.R > xl;
     }));
   }
-  var Hh = new Float32Array(cols*steps), jj = 0, had = far && far.H && far.k === k ? far.H : null, cc = 0;
+  var Hh = new Float32Array(n*steps), Al = new Float32Array(n*steps), jj = 0, had = far && far.H && far.k === k && far.c0 === c0 && far.H.length === Hh.length ? far : null, cc = 0;
   var jf = had ? Math.ceil(Math.log(905/ZN)/Math.log(ratio)) : steps;
   (function chunk(){
     var t0 = performance.now();
-    while(jj < jf && performance.now() - t0 < 12){
-      for(var c = 0; c < cols; c++) Hh[c*steps + jj] = height((c/k - 800)/F*Z[jj], Z[jj], near[jj], T);
+    while(jj < jf && performance.now() - t0 < SLICE){
+      for(var c = 0; c < n; c++){ Hh[c*steps + jj] = height(((c + c0)/k - 800)/F*Z[jj], Z[jj], near[jj], T); Al[c*steps + jj] = along; }
       jj++;
     }
     if(jj < jf){ setTimeout(chunk, 0); return; }
-    if(had) for(; cc < cols; cc++) Hh.set(had.subarray(cc*steps + jf, (cc + 1)*steps), cc*steps + jf);
-    else if(far){ far.H = Hh.slice(); far.k = k; }
-    // Loose sand can't hold a sharp crease: fill them in (the crests stay).
-    var passes = [5, 3, 2, 1, 1].map(function(m){ return Math.max(1, Math.round(m*Math.max(.5, k))); }), P = null, c = 0;
+    if(had) for(; cc < n; cc++){ Hh.set(had.H.subarray(cc*steps + jf, (cc + 1)*steps), cc*steps + jf); Al.set(had.A.subarray(cc*steps + jf, (cc + 1)*steps), cc*steps + jf); }
+    else if(far){ far.H = Hh.slice(); far.A = Al; far.k = k; far.c0 = c0; }
+    var P = null, c = 0;
     (function fill(){
       var t0 = performance.now();
-      while(passes.length && performance.now() - t0 < 10){
+      while(fills.length && performance.now() - t0 < SLICE){
         if(!P) P = Hh.slice();
-        var m = passes[0], l = Math.max(0, c - m)*steps, rt = Math.min(cols - 1, c + m)*steps;
+        var m = fills[0], l = Math.max(0, c - m)*steps, rt = Math.min(n - 1, c + m)*steps;
         for(var j = m; j < steps - m; j++){
           var i = c*steps + j, av = (P[i - m] + P[i + m] + P[l + j] + P[rt + j])*.25;
           if(av > P[i]) Hh[i] = P[i] + (av - P[i])*.8;
         }
-        if(++c >= cols){ c = 0; P = null; passes.shift(); }
+        if(++c >= n){ c = 0; P = null; fills.shift(); }
       }
-      if(passes.length) setTimeout(fill, 0); else onDone({k:k, cols:cols, steps:steps, Z:Z, H:Hh, ratio:ratio, T:T, lr:Math.log(ratio)});
+      if(fills.length) setTimeout(fill, 0); else onDone({k:k, cols:cols, c0:c0, n:n, steps:steps, Z:Z, H:Hh, A:Al, ratio:ratio, T:T, lr:Math.log(ratio)});
     })();
   })();
 }
 // The ground at one spot, away from the sand that shifts.
-var flatSegs = null;
+var flatSegs = null, out = {T:-1};
+// cf: where across the picture (below 0 or past 1600); a column every so often, each worked out the first time it's asked for.
+function outside(cf, sf, g){
+  if(out.T !== g.T || out.n !== g.steps){
+    var all = segments(g.T);
+    out = {T:g.T, n:g.steps, cols:{}, near:Array.prototype.map.call(g.Z, function(z){ return all.filter(function(q){ return Math.min(q.z, q.z + q.dz) - q.R < z && Math.max(q.z, q.z + q.dz) + q.R > z; }); })};
+  }
+  var w = g.k < .5 ? 25 : 5, a = Math.floor(cf/w), s = Math.floor(sf), p = outCol(a*w, g), q = outCol((a + 1)*w, g), fc = cf/w - a, fs = sf - s;
+  return (p[s] + (p[s + 1] - p[s])*fs)*(1 - fc) + (q[s] + (q[s + 1] - q[s])*fs)*fc;
+}
+function outCol(a, g){
+  var H = out.cols[a]; if(H) return H;
+  H = out.cols[a] = new Float32Array(g.steps);
+  for(var j = 0, u = (a - 800)/F; j < g.steps; j++) H[j] = height(u*g.Z[j], g.Z[j], out.near[j], g.T);
+  return H;
+}
 function groundAt(x, z){ if(!flatSegs) flatSegs = segments(0); return height(x, z, flatSegs, 0); }
-function sampleH(g, x, z){
+// The height of the ground at (x, z): from the strip being painted, else from
+// the whole picture's (coarser) ground, else, off the sides, worked out afresh.
+function sampleH(g, G, x, z){
   if(z < ZN || z >= ZF) return -1e9;
-  var cf = (x/z*F + 800)*g.k, sf = Math.log(z/ZN)/g.lr;
-  var c0 = Math.floor(cf), s0 = Math.floor(sf);
+  var cf = x/z*F + 800, sf = Math.log(z/ZN)/g.lr, s0 = Math.floor(sf), q = g, c = cf*g.k - g.c0;
   if(s0 < 0 || s0 >= g.steps - 1) return -1e9;
-  if(c0 < 0){ c0 = 0; cf = 0; } else if(c0 >= g.cols - 1){ c0 = g.cols - 2; cf = c0 + 1; }
-  var fc = cf - c0, fs = sf - s0, i = c0*g.steps + s0, H = g.H;
+  if(c < 0 || c >= g.n - 1){ q = G; c = cf*G.k - G.c0; if(c < 0 || c >= G.n - 1) return cf < -900 || cf > 2500 ? -1e9 : outside(cf, sf, g); }
+  var c0 = Math.floor(c), fc = c - c0, fs = sf - s0, i = c0*g.steps + s0, H = q.H;
   var a = H[i] + (H[i + 1] - H[i])*fs, b = H[i + g.steps] + (H[i + g.steps + 1] - H[i + g.steps])*fs;
   return a + (b - a)*fc;
 }
 // Cast shadows toward a sun (low suns throw the dunes' shadows a long way).
 // Only for sand that can be seen, and at larger sizes not for every column:
-// the edges of a shadow are soft anyway.
-function shadows(g, L, onDone){
-  var st = g.steps, S = new Float32Array(g.cols*st).fill(1), by = g.k > 1.5 ? 4 : g.k >= .7 ? 2 : 1, c = 0, last = 0;
+// the edges of a shadow are soft anyway. G: the whole ground, for what stands
+// in the way (coarser will do); g: the strip to shade.
+function shadows(g, L, onDone, G){
+  G = G || g;
+  var st = g.steps, S = new Float32Array(g.n*st).fill(1), by = g.k > 1.5 ? 4 : g.k >= .7 ? 2 : 1, c = 0, last = 0;
   function column(c){
-    var u = (c/g.k - 800)/F, top = 1e9;
+    var u = ((c + g.c0)/g.k - 800)/F, top = 1e9;
     for(var j = 0; j < st; j++){
       var z = g.Z[j], h = g.H[c*st + j], ys = HOR - (h - CAMH)*F/z;
       if(ys > top + 5){ S[c*st + j] = -1; continue; }
       if(ys < top) top = ys;
       var x = u*z, y = h + .4 + z*.0012, lit = 1, d = 3 + z*.004;
-      for(var q = 0; q < 44 && lit > 0; q++){
-        var th = sampleH(g, x + L[0]*d, z + L[2]*d), py = y + L[1]*d, soft = 1.5 + d*.028;   // softer the further it's thrown
-        if(py > 2300) break;
+      for(var q = 0; q < 54 && lit > 0; q++){
+        var th = sampleH(g, G, x + L[0]*d, z + L[2]*d), py = y + L[1]*d, soft = 1.5 + d*.028;   // softer the further it's thrown
+        if(py > (z < 4000 ? 1150 : 2300)) break;
         if(th > py + soft) lit = 0; else if(th > py - soft) lit = Math.min(lit, (py + soft - th)/(2*soft));
         d *= 1.145;
       }
@@ -5059,66 +5080,95 @@ function shadows(g, L, onDone){
   }
   (function chunk(){
     var t0 = performance.now();
-    while(c < g.cols && performance.now() - t0 < 12){
+    while(c < g.n && performance.now() - t0 < SLICE){
       column(c);
       for(var m = 1; m < by && c; m++) for(var j = 0, a = (c - by)*st, b = c*st, t = m/by; j < st; j++){ var p = S[a + j], q = S[b + j]; S[a + m*st + j] = p < 0 ? q : q < 0 ? p : p + (q - p)*t; }
       last = c; c += by;
     }
-    if(c < g.cols){ setTimeout(chunk, 0); return; }
-    for(var e = last + 1; e < g.cols; e++) S.copyWithin(e*st, last*st, (last + 1)*st);
+    if(c < g.n){ setTimeout(chunk, 0); return; }
+    for(var e = last + 1; e < g.n; e++) S.copyWithin(e*st, last*st, (last + 1)*st);
     onDone(S);
   })();
 }
-/* Paint the dunes for one light into an ImageData.
+/* Paint the dunes for one light into an ImageData (img.x0: the column of the
+   picture it starts at, for a strip).
    light: {L (toward the sun or moon), sun, sky, back (light off the far sky),
    fog, fogSun, sunX, fogDist, fogAmt, exposure} */
 var SAND = [.84, .49, .25], PALE = [.93, .63, .38], DEEP = [.70, .34, .16];
+var RIP = [3.4, 7.5, 16.5, 36, 80, 176];      // wind ripples, and the larger ones seen from further off
 function paintTerrain(g, S, img, light, cFrom, cTo){
-  var W = img.width, Hpx = img.height, D = img.data, k = g.k, st = g.steps, L = light.L, e = light.exposure || 1, H = g.H, T = g.T;
+  var W = img.width, Hpx = img.height, D = img.data, X0 = img.x0 || 0, k = g.k, st = g.steps, L = light.L, e = light.exposure || 1, H = g.H, A = g.A, T = g.T;
   var nb = light.night || 0, NIGHT = [.90, .96, 1.04];         // by moonlight the eye loses the orange
   var cur = {}, prv = {}, sun = light.sun, sky = light.sky, bk = light.back;
-  function at(o, c, j, u){
-    var z = g.Z[j], i = c*st + j, h = H[i], cl = c > 0 ? c - 1 : c, cr = c < g.cols - 1 ? c + 1 : c;
-    var dxw = (cr - cl)/k*z/F;
-    var gx = (H[cr*st + j] - H[cl*st + j])/dxw, gz = (H[i + 1] - H[i - 1])/(g.Z[j + 1] - g.Z[j - 1]);
-    o.j = j; o.z = z; o.x = u*z; o.h = h; o.gx = gx; o.gz = gz; o.sh = S ? (S[i] < 0 ? S[Math.min(i + 1, c*st + st - 1)] < 0 ? 1 : S[i + 1] : S[i]) : 1; o.y = (HOR - (h - CAMH)*F/z)*k;
+  // Between the rows of the grid the ground is a smooth curve, so a crest
+  // lies where it lies and not on the nearest row.
+  var sub = k > 1.5 ? 4 : k >= .7 ? 3 : 2, lr = g.lr/sub, dh = 0;
+  function curve(i, t){
+    var a = H[i - 1], b = H[i], c = H[i + 1], d = H[i + 2], p = c - a, q = 2*a - 5*b + 4*c - d, r = 3*b - a - 3*c + d;
+    dh = .5*(p + t*(2*q + 3*r*t));
+    return b + .5*t*(p + t*(q + r*t));
+  }
+  function at(o, c, j, s, u){
+    var t = s/sub, z = ZN*Math.exp(lr*(j*sub + s)), i = c*st + j, cl = c > 0 ? c - 1 : c, cr = c < g.n - 1 ? c + 1 : c;
+    var dxw = (cr - cl)/k*z/F, hl = curve(cl*st + j, t), hr = curve(cr*st + j, t), h = curve(i, t), s0 = S[i], s1 = S[i + 1];
+    o.j = j*sub + s; o.z = z; o.x = u*z; o.h = h; o.gx = (hr - hl)/dxw; o.gz = dh/(z*g.lr);
+    o.sh = s0 < 0 ? s1 < 0 ? 1 : s1 : s1 < 0 ? s0 : s0 + (s1 - s0)*t; o.y = (HOR - (h - CAMH)*F/z)*k;
+    o.a = Math.abs(A[i + 1] - A[i]) < 60 ? A[i] + (A[i + 1] - A[i])*t : A[i];
     o.pn = perlin(o.x/520, z/520, 21);
-    o.crest = sm(.02, .5, -(H[cr*st + j] + H[cl*st + j] - 2*h)/(dxw*.5));
+    o.crest = sm(.02, .5, -(hr + hl - 2*h)/(dxw*.5));
+    // How near the brink: the ground just either side of here, falling away.
+    var m = Math.max(3, Math.round(sub ? 14/(k*1.0) : 3)), wz = z*.012, cm = Math.max(1, Math.round(wz*F/z*k)), zl = H[Math.max(0, c - cm)*st + j], zr = H[Math.min(g.n - 1, c + cm)*st + j], jz = Math.max(1, Math.round(.012/g.lr)), za = H[c*st + Math.max(0, j - jz)], zb = H[c*st + Math.min(st - 1, j + jz)];
+    o.brink = Math.max(sm(.10, .42, (2*H[i] - zl - zr)/(2*wz)), sm(.10, .42, (2*H[i] - za - zb)/(2*wz)));
     return o;
   }
-  for(var c = cFrom || 0; c < (cTo == null ? g.cols : Math.min(cTo, g.cols)); c++){
-    var u = (c/k - 800)/F, ybuf = Hpx; prv.j = -1; cur.j = -1;
-    var sx = light.sunX == null ? 0 : Math.exp(-Math.pow((c/k - light.sunX)/620, 2)), fog = mixc(light.fog, light.fogSun || light.fog, sx);
-    for(var j = 1; j < st - 1; j++){
-      var ys = (HOR - (H[c*st + j] - CAMH)*F/g.Z[j])*k;
+  for(var C = cFrom || 0, CE = cTo == null ? g.cols : Math.min(cTo, g.cols); C < CE; C++){
+    var c = C - g.c0, u = (C/k - 800)/F, ybuf = Hpx; prv.j = -1; cur.j = -1;
+    var sx = light.sunX == null ? 0 : Math.exp(-Math.pow((C/k - light.sunX)/620, 2)), fog = mixc(light.fog, light.fogSun || light.fog, sx);
+    for(var J = sub, JE = (st - 3)*sub; J < JE; J++){
+      var j = Math.floor(J/sub), s = J - j*sub, ii = c*st + j;
+      // A whole step of the grid well out of sight is passed over at once.
+      if(!s && (HOR - (Math.max(H[ii - 1], H[ii], H[ii + 1], H[ii + 2]) + 1 - CAMH)*F/g.Z[j + (H[ii] > CAMH ? 0 : 1)])*k > ybuf + 2){ J += sub - 1; continue; }
+      var ys = (HOR - (curve(ii, s/sub) - CAMH)*F/(ZN*Math.exp(lr*J)))*k;
       if(ys >= ybuf) continue;
       var q = cur; cur = prv; prv = q;              // last visible sample -> prv
-      if(prv.j !== j - 1) at(prv, c, Math.max(1, j - 1), u);
-      at(cur, c, j, u);
-      var span = prv.y - ys || 1, r0 = Math.max(0, Math.floor(ys)), r1 = Math.min(Hpx - 1, Math.ceil(ybuf) - 1);
+      if(prv.j !== J - 1){ if(s) at(prv, c, j, s - 1, u); else at(prv, c, Math.max(1, j - 1), j > 1 ? sub - 1 : 0, u); }
+      at(cur, c, j, s, u);
+      var span = prv.y - ys || 1, r0 = Math.max(0, Math.floor(ys)), r1 = Math.min(Hpx - 1, Math.ceil(ybuf) - 1), dzr = (cur.z - prv.z)/Math.max(.2, span);
       for(var row = r1; row >= r0; row--){
         var t = (row + .5 - ys)/span; t = t < 0 ? 0 : t > 1 ? 1 : t;
-        var z = cur.z + (prv.z - cur.z)*t, x = u*z, gx = cur.gx + (prv.gx - cur.gx)*t, gz = cur.gz + (prv.gz - cur.gz)*t, sh = cur.sh + (prv.sh - cur.sh)*t;
-        var slope = Math.sqrt(gx*gx + gz*gz), grain = 1;
-        // Wind ripples near us, on all but the slip faces; they bend around the slopes.
-        var near = 1 - sm(220, 1000, z);
-        if(near > 0){
-          var fl = 1 - sm(.42, .62, slope), wv = 3.1 + 2.6*sm(220, 800, z), pw = perlin(x/46, z/46, 20);
-          var ph = (x*.93 - z*.36 + (cur.h + (prv.h - cur.h)*t)*.55)/wv + 1.9*pw + .5*perlin(x/13, z/13, 22) - T*.8;
-          var am = near*(.35 + .65*sm(-.3, .35, perlin(x/90, z/90, 24)))*(.12 + .88*fl)*.11*sm(2.2, 5, wv*F/z*k), rp = Math.sin(ph*6.283) + .35*Math.sin(ph*12.566 + 1);
-          gx += rp*am*.93; gz -= rp*am*.36;
-          var hs = Math.imul(c*7919 + row*104729, 1103515245); hs ^= hs >>> 13; grain = 1 + near*(((hs & 255)/255) - .5)*.075;
+        var z = cur.z + (prv.z - cur.z)*t, x = u*z, gx = cur.gx + (prv.gx - cur.gx)*t, gz = cur.gz + (prv.gz - cur.gz)*t, sh = cur.sh + (prv.sh - cur.sh)*t, hh = cur.h + (prv.h - cur.h)*t;
+        var slope = Math.sqrt(gx*gx + gz*gz), grain = 1, fl = 1 - sm(.40, .58, slope), px = F/z*k, rips = 0;
+        // Wind ripples, on all but the slip faces, bending around the slopes.
+        // Close by each one shows; further off, the larger ones do.
+        if(z < 9000){
+          var lod = Math.log(z*.0019)/.7885, L0 = Math.floor(lod < 0 ? 0 : lod), lt = lod < 0 ? 0 : sm(0, 1, lod - L0);
+          var am0 = (.15 + .85*fl)*(1 - (cur.brink + (prv.brink - cur.brink)*t))*(.30 + .70*sm(-.35, .3, perlin(x/(60 + z*.05), z/(110 + z*.09), 24)))*(.115 - .06*sm(400, 3500, z))*(1 - sm(5000, 9000, z));
+          for(var l = 0; l < 2; l++){
+            var wv = RIP[L0 + l], w = l ? lt : 1 - lt; if(w < .02 || !wv) continue;
+            var cyc = Math.abs((-.36 + gz*.55)/wv*dzr), am = am0*w*sm(2.4, 5.5, wv*px)*(1 - sm(.2, .42, cyc));
+            if(am < .002) continue;
+            var ph = (x*.93 - z*.36 + hh*.55)/wv + 1.7*perlin(x/(13*wv), z/(38*wv), 20 + L0 + l) + .34*perlin(x/(4.2*wv), z/(13*wv), 30 + L0 + l) - (z < 700 ? T*.8 : 0);
+            var rp = Math.sin(ph*6.283) + .38*Math.sin(ph*12.566 + 1);
+            gx += rp*am*.93; gz -= rp*am*.36; rips += rp*am;
+          }
         }
-        // Faint streaks where sand has slid down the steep faces.
-        if(slope > .5 && z < 3200) grain *= 1 + .07*sm(.5, .62, slope)*(1 - sm(1800, 3200, z))*perlin((x*gz - z*gx)/(slope*9), (x*gx + z*gz)/(slope*160), 26)*2;
+        // Streaks where sand has slid down the steep faces.
+        if(slope > .42 && z < 5200){
+          var aa = cur.a + (prv.a - cur.a)*t, ss = sm(.42, .60, slope)*(1 - sm(2600, 5200, z)), sw = 5 + z*.0035;
+          grain += ss*(.10*perlin(aa/sw, hh/70, 26) + .06*perlin(aa/(sw*.36), hh/34, 27)*sm(1.2, 3, sw*.36*px));
+        }
+        // The grain of the sand itself: single grains, and little clumps of them.
+        var hs = Math.imul(C*7919 + row*104729, 1103515245); hs ^= hs >>> 13; var h2 = Math.imul((C >> 1)*15731 + (row >> 1)*789221, 1376312589); h2 ^= h2 >>> 15;
+        grain += (((hs & 255) + ((hs >> 8) & 255))/510 - .5)*(.13 - .075*sm(300, 4000, z)) + ((h2 & 255)/255 - .5)*(.045 - .03*sm(300, 4000, z));
+        grain += .035*perlin(x/19, z/46, 28)*(1 - sm(900, 2600, z));
         var nm = 1/Math.sqrt(gx*gx + 1 + gz*gz), nx = -gx*nm, ny = nm, nz = -gz*nm;
         var lam = nx*L[0] + ny*L[1] + nz*L[2]; lam = lam < 0 ? 0 : lam;
         lam = Math.pow(lam, .86)*sh;                                    // sand is rough: it lights up early
         var pn = cur.pn, cr2 = cur.crest;
         var m1 = .5 + pn*1.1; m1 = m1 < 0 ? 0 : m1 > 1 ? 1 : m1;
-        var up = .34 + .66*ny, bw = (.5 - .5*(nx*L[0] + nz*L[2]))*1, bo = (1 - ny)*.9 + .12;
+        var up = .34 + .66*ny + rips*.5, bw = (.5 - .5*(nx*L[0] + nz*L[2]))*1, bo = (1 - ny)*.9 + .12;
         var al0 = .56 + .1*m1;
-        var o = (row*W + c)*4, ft = (1 - Math.exp(-Math.max(0, z - 500)/light.fogDist))*light.fogAmt;
+        var o = (row*W + C - X0)*4, ft = (1 - Math.exp(-Math.max(0, z - 500)/light.fogDist))*light.fogAmt;
         var cov = row < ys ? row + 1 - ys : 1;                            // the sky or a further dune shows past the edge
         var keep = ybuf < row + 1 && ybuf > row ? row + 1 - ybuf : 0;     // what a nearer crest already covers of this pixel
         for(var a = 0; a < 3; a++){
@@ -5251,8 +5301,28 @@ function twinkles(){
   while(out.length < 34){ var x = SKY.x + r()*SKY.w, y = SKY.y + r()*SKY.h; if(offBand(y) > .9) out.push([Math.round(x), Math.round(y), +(1.5 + 1.5*r()*r()).toFixed(1), r()]); }
   return out;
 }
-return {groundAt:groundAt, F:F, HOR:HOR, CAMH:CAMH, SKY:SKY, starField:starField, twinkles:twinkles, terrainGrid:terrainGrid, shadows:shadows, paintTerrain:paintTerrain, milkyWay:milkyWay, unit:unit, GW:GW, GH:GH, GC:GC};
-})();
+// Places along the crests that can be seen: [x, y, z, which dune], on the picture.
+function brinks(){
+  if(!flatSegs) flatSegs = segments(0);
+  var out = [];
+  flatSegs.forEach(function(g){
+    var x = g.x + g.dx/2, z = g.z + g.dz/2, sx = 800 + F*x/z;
+    if(z < 420 || z > 5200 || g.h < 60 || sx < 10 || sx > 1590) return;
+    var y = HOR - (groundAt(x, z) - CAMH)*F/z;
+    for(var q = 330; q < z - 25; q *= 1.05) if(HOR - (groundAt(x/z*q, q) - CAMH)*F/q < y - 2) return;
+    out.push([sx, y, z, g.n]);
+  });
+  return out;
+}
+// The sand seen at a spot on the picture: [x, z], or null for sky.
+function sandAt(sx, sy){
+  for(var z = 180, u = (sx - 800)/F, p = z; z < 3200; p = z, z *= 1.02) if(HOR - (groundAt(u*z, z) - CAMH)*F/z <= sy) return [u*z, z];
+  return null;
+}
+function hurry(){ SLICE = 1e9; }        // (on a thread of its own: no need to pause)
+return {hurry:hurry, brinks:brinks, sandAt:sandAt, WX:WX, WZ:WZ, groundAt:groundAt, F:F, HOR:HOR, CAMH:CAMH, SKY:SKY, starField:starField, twinkles:twinkles, terrainGrid:terrainGrid, shadows:shadows, paintTerrain:paintTerrain, milkyWay:milkyWay, unit:unit, GW:GW, GH:GH, GC:GC};
+}
+var DunesArt = dunesArtMaker(WinterArt);
 
 // The light at each stage: a cool dawn (sun low on the left), a blazing
 // noon, a fiery sunset (low on the right), and a moonlit night.
@@ -5282,24 +5352,108 @@ function dunesSun(p){
   for(var i = 1; i < DUNES_SUN.length; i++) if(p <= DUNES_SUN[i][0]){ var a = DUNES_SUN[i - 1], b = DUNES_SUN[i], t = smooth(0, 1, (p - a[0])/((b[0] - a[0]) || 1)); return [lerp(a[1], b[1], t), lerp(a[2], b[2], t)]; }
   var l = DUNES_SUN[DUNES_SUN.length - 1]; return [l[1], l[2]];
 }
-var DUNES_ART_VERSION = "d8";
+/* Painting on threads of their own, as many as the device can spare, so a full
+   4K picture takes a second or two and nothing on the page waits for it. Each
+   paints its own upright strip. If the browser won't have it, ready() is false
+   and the painting is done here, a little at a time. */
+function artWorker(){           // (runs in the worker)
+  var far = {}, strip = null;
+  DunesArt.hurry();
+  onmessage = function(e){
+    var m = e.data;
+    if(m.a === "ground"){
+      DunesArt.terrainGrid(m.k, m.T, function(g){
+        // Every other column goes back, for the shadows the others need it for.
+        strip = {g:g, c0:m.c0, c1:m.c1};
+        var st = g.steps, n = Math.ceil((m.c1 - m.c0)/2), H = new Float32Array(n*st);
+        for(var c = 0; c < n; c++) H.set(g.H.subarray((m.c0 + c*2 - g.c0)*st, (m.c0 + c*2 - g.c0 + 1)*st), c*st);
+        postMessage({H:H, steps:st}, [H.buffer]);
+      }, far, m.c0, m.c1);
+    }else{
+      var g = strip.g;
+      DunesArt.shadows(g, m.light.L, function(S){
+        var w = strip.c1 - strip.c0, h = Math.round(900*g.k), img = {width:w, height:h, x0:strip.c0, data:new Uint8ClampedArray(w*h*4)};
+        DunesArt.paintTerrain(g, S, img, m.light, strip.c0, strip.c1);
+        strip = null;
+        postMessage({px:img.data}, [img.data.buffer]);
+      }, m.G);
+    }
+  };
+}
+var ArtPool = (function(){
+  var coarse = !!(window.matchMedia && matchMedia("(pointer: coarse)").matches), cores = navigator.hardwareConcurrency || 2;
+  var size = !window.Worker || !window.Blob ? 0 : coarse ? (cores >= 8 ? 4 : cores >= 6 ? 3 : cores >= 4 ? 2 : 0) : cores > 8 ? 8 : Math.min(6, cores - 1);
+  var team = null, dead = size < 1, line = [], busy = false, idle = 0, lost = null;
+  function hire(){
+    if(team) return;
+    var url = URL.createObjectURL(new Blob(['"use strict";var WinterArt=(' + winterArtMaker + ')(),DunesArt=(' + dunesArtMaker + ')(WinterArt);(' + artWorker + ')();'], {type:"text/javascript"}));
+    team = [];
+    for(var i = 0; i < size; i++){ var w = new Worker(url); w.onmessage = function(e){ var f = this.then; this.then = null; if(f) f(e.data); }; w.onerror = function(e){ if(e.preventDefault) e.preventDefault(); fail(); }; team.push(w); }
+    setTimeout(function(){ URL.revokeObjectURL(url); }, 20000);
+  }
+  function dismiss(){ if(team) team.forEach(function(w){ w.then = null; w.terminate(); }); team = null; }
+  function fail(){ dead = true; dismiss(); if(lost) lost(); }
+  // The same question to each of them; then everyone's answers.
+  function ask(make, got){
+    var left = team.length, all = [];
+    team.forEach(function(w, i){ w.then = function(d){ all[i] = d; if(!--left) got(all); }; w.postMessage(make(i)); });
+  }
+  function next(){
+    if(busy) return;
+    clearTimeout(idle);
+    if(!line.length){ idle = setTimeout(dismiss, 20000); return; }      // all done: let them go
+    busy = true;
+    var job = line.shift(), over = false, watch = setTimeout(fail, 60000);
+    function end(ok){ if(over) return; over = true; clearTimeout(watch); lost = null; busy = false; job.done(ok); setTimeout(next, 0); }
+    lost = function(){ end(false); };
+    if(dead){ end(false); return; }
+    try{ hire(); job.run(end); }catch(e){ fail(); }
+  }
+  return {
+    ready:function(){ return !dead; },
+    // Paints one stage of the dunes into a canvas; done(false) if it couldn't.
+    dunes:function(k, T, light, cv, done){
+      line.push({done:done, run:function(end){
+        var cols = cv.width, n = team.length, at = [], st = 0;
+        for(var i = 0; i <= n; i++) at.push(i === n ? cols : Math.round(cols*i/n/4)*4);
+        ask(function(i){ return {a:"ground", k:k, T:T, c0:at[i], c1:at[i + 1]}; }, function(all){
+          st = all[0].steps;
+          var H = new Float32Array(Math.ceil(cols/2)*st);
+          all.forEach(function(d, i){ H.set(d.H, at[i]/2*st); });
+          ask(function(){ return {a:"paint", light:light, G:{k:k/2, c0:0, n:Math.ceil(cols/2), steps:st, H:H}}; }, function(all){
+            var cx = cv.getContext("2d");
+            all.forEach(function(d, i){ cx.putImageData(new ImageData(d.px, at[i + 1] - at[i], cv.height), at[i], 0); });
+            end(true);
+          });
+        });
+      }});
+      next();
+    }
+  };
+})();
+
+var DUNES_ART_VERSION = "d9";
 var DUNES_SPEC = {id:"dunes", ver:DUNES_ART_VERSION, n:DUNES_LIGHTS.length,
   // Every stage has its own sand (the wind has been at it since the last)
   // and its own light and shadows.
   paint:function(c, i, cv, done){
-    if(!c.grid) c.grid = {};     // (the far dunes, the same at every stage)
-    DunesArt.terrainGrid(c.k, i, function(g){
-      var light = DUNES_LIGHTS[i], cx = cv.getContext("2d"), img = cx.createImageData(cv.width, cv.height), col = 0;
-      DunesArt.shadows(g, light.L, function(S){
-        (function chunk(){
-          var t0 = performance.now();
-          while(col < g.cols && performance.now() - t0 < 10){ try{ DunesArt.paintTerrain(g, S, img, light, col, col + 12); }catch(e){} col += 12; }
-          if(col < g.cols){ setTimeout(chunk, 0); return; }
-          cx.putImageData(img, 0, 0);
-          done({v:1});
-        })();
-      });
-    }, c.grid);
+    var light = DUNES_LIGHTS[i];
+    if(c.k > .3 && ArtPool.ready()) ArtPool.dunes(c.k, i, light, cv, function(ok){ if(ok) done({v:1}); else here(); }); else here();
+    function here(){
+      if(!c.grid) c.grid = {};     // (the far dunes, the same at every stage)
+      DunesArt.terrainGrid(c.k, i, function(g){
+        var cx = cv.getContext("2d"), img = cx.createImageData(cv.width, cv.height), col = 0;
+        DunesArt.shadows(g, light.L, function(S){
+          (function chunk(){
+            var t0 = performance.now();
+            while(col < g.cols && performance.now() - t0 < 10){ try{ DunesArt.paintTerrain(g, S, img, light, col, col + 12); }catch(e){} col += 12; }
+            if(col < g.cols){ setTimeout(chunk, 0); return; }
+            cx.putImageData(img, 0, 0);
+            done({v:1});
+          })();
+        });
+      }, c.grid);
+    }
   }};
 // The Milky Way, painted once per size and kept while the app is open.
 var milkyCache = {};
@@ -5495,50 +5649,80 @@ function dunesLife(ctx, landEl){
   function lightFor(z, sh){ var l = light(); return {L:l.L, sun:l.sun, sky:l.sky, fog:l.fog, bounce:l.bounce, exposure:l.exposure, night:l.night, ft:(1 - Math.exp(-Math.max(0, z - 500)/l.fogDist))*l.fogAmt, sh:sh, ink:l.night > .5 ? [3, 5, 16] : [52, 24, 14]}; }
 
   /* ---- blowing sand ---- */
-  // Thin veils of it: streaming off a crest, or running low over the ground.
-  var veils = [], tint = null;
-  function veil(kind, w, h, seed){
-    var k = clamp((ctx.view.s || 1)*dpr*.5, .5, 1.1), c = canvas(drift.s, w, h, k), W2 = c.width, H2 = c.height, g = c.getContext("2d"), img = g.createImageData(W2, H2), D = img.data;
+  // Every ten to twenty seconds a gust lifts the sand somewhere else: off a
+  // stretch of one of the crests, or low across the open ground. Each veil of it
+  // is made for that one gust and gone after; in between nothing moves.
+  var veils = [], tint = null, gustIn = 3 + Math.random()*4, wind = 1, spots = null, lastAt = null;
+  // How much of the sun (or moon) reaches a spot, a little above the sand.
+  function sunAt(x, z, up){
+    var L = light().L, y = A.groundAt(x, z) + up, lit = 1, d = 14;
+    for(var q = 0; q < 36 && lit > 0; q++){ var th = A.groundAt(x + L[0]*d, z + L[2]*d), py = y + L[1]*d, soft = 3 + d*.03; if(py > 700) break; if(th > py + soft) lit = 0; else if(th > py - soft) lit = Math.min(lit, (py + soft - th)/(2*soft)); d *= 1.17; }
+    return lit;
+  }
+  function veil(kind, w, h, lit){
+    var k = clamp((ctx.view.s || 1)*dpr*.5, .5, 1.1), c = canvas(drift.s, w, h, k), W2 = c.width, H2 = c.height, g = c.getContext("2d"), img = g.createImageData(W2, H2), D = img.data, seed = 100 + Math.floor(Math.random()*9000), t0 = tint || [255, 255, 255], t = [t0[0]*(.50 + .50*lit), t0[1]*(.36 + .64*lit), t0[2]*(.50 + .50*lit)];
+    var len = w/230, lift = .18 + Math.random()*.2, thin = .5 + Math.random()*.5;      // (no two alike)
     for(var y = 0; y < H2; y++) for(var x = 0; x < W2; x++){
       var u = x/W2, v = y/H2, X = x/k, Y = y/k, wp = P(X/60, Y/22, seed + 3)*.6, d;
       if(kind === "crest"){
         // Dense at the crest, lifting and thinning downwind.
-        var c0 = .80 - .46*Math.pow(u, .8) + .10*P(u*3, 1.7, seed), hf = .07 + .34*u, q = (v - c0)/hf; if(v > c0) q *= 1.5;
-        d = smooth(0, .07, u)*Math.pow(1 - u, 1.25)*Math.exp(-q*q)*(.30 + 1.15*smooth(-.35, .5, P(X/52 + wp, Y/6 - u*3, seed) + .5*P(X/20 + wp, Y/3 - u*5, seed + 1)));
+        var c0 = .80 - lift*Math.pow(u, .8) + .10*P(u*3, 1.7, seed), hf = .07 + .34*u, q = (v - c0)/hf; if(v > c0) q *= 1.5;
+        d = smooth(0, .07, u)*Math.pow(1 - u, 1.25)*Math.exp(-q*q)*(.42 + 1.3*smooth(-.35, .5, P(X/(52*len) + wp, Y/6 - u*3, seed) + .5*P(X/20 + wp, Y/3 - u*5, seed + 1)));
       }else{
-        var q2 = (v - .5 - .16*P(X/120, 2.2, seed))/.30;
-        d = .62*smooth(0, .3, u)*(1 - smooth(.5, 1, u))*Math.exp(-q2*q2)*(.22 + .9*smooth(-.3, .6, P(X/95 + wp, Y/8, seed) + .4*P(X/40 + wp, Y/4.5, seed + 1)));
+        var q2 = (v - .5 - .2*P(X/120, 2.2, seed))/.28;
+        d = .7*smooth(0, .3, u)*(1 - smooth(.5, 1, u))*Math.exp(-q2*q2)*(.18 + .95*smooth(-.3*thin, .6, P(X/95 + wp, Y/8, seed) + .4*P(X/40 + wp, Y/4.5, seed + 1)));
       }
-      var j = (y*W2 + x)*4; D[j] = D[j + 1] = D[j + 2] = 255; D[j + 3] = 255*Math.min(1, d);
+      var j = (y*W2 + x)*4; D[j] = t[0]; D[j + 1] = t[1]; D[j + 2] = t[2]; D[j + 3] = 255*Math.min(1, d);
     }
     g.putImageData(img, 0, 0);
     return c;
   }
-  // Crests: [x, y, width, height, turn, seconds, how strong]. Ground: the same.
-  var CREST = [[704, 474, 250, 56, 6, 6.5, 1], [752, 452, 220, 50, 2, 7.6, .9], [846, 426, 210, 46, 4, 6.1, .9], [958, 396, 230, 52, 12, 7.1, 1], [1080, 425, 200, 40, 20, 8.2, .7], [300, 398, 190, 36, 8, 8.6, .7], [236, 470, 150, 30, 10, 7.3, .6], [1290, 428, 170, 30, 5, 9.1, .55]];
-  var GROUND = [[40, 800, 420, 34, -9, 5.2, 1], [330, 742, 380, 28, -14, 5.8, .9], [130, 868, 520, 40, -6, 4.7, 1], [640, 830, 420, 34, 3, 5.0, .9], [470, 668, 300, 22, -20, 6.4, .8], [960, 770, 360, 28, 14, 5.5, .8], [1150, 660, 320, 22, 8, 6.2, .7]];
-  var jobs = [];
-  CREST.forEach(function(c, n){ for(var q = 0; q < 2; q++) jobs.push([c, "crest", n*2 + q, q/2]); });
-  GROUND.forEach(function(c, n){ jobs.push([c, "ground", n + 40, (n*.37) % 1]); });
-  if(coarse) jobs = jobs.filter(function(j, n){ return j[1] === "ground" ? n % 2 : j[3] === 0 || n < 8; });
-  function nextVeil(){
-    if(!jobs.length) return;
-    var j = jobs.shift(), c = j[0], crest = j[1] === "crest", cv = veil(j[1], c[2], c[3], 120 + j[2]*5);
-    cv.style.transformOrigin = crest ? "0 80%" : "50% 50%"; cv.style.opacity = "0";
-    var x = c[0], y = crest ? c[1] - c[3]*.80 : c[1] - c[3]/2, go = crest ? 46 : c[2]*.85, r = " rotate(" + c[4] + "deg) ";
-    function at(d, sx, sy){ return "translate(" + x + "px," + y + "px)" + r + "translateX(" + d.toFixed(0) + "px) scale(" + sx + "," + sy + ")"; }
-    if(cv.animate){
-      // Each comes and goes with the gusts, resting a while in between.
-      var fr = crest ? [{transform:at(-6, .62, .7), opacity:0}, {opacity:.9*c[6], offset:.28}, {opacity:.6*c[6], offset:.55}, {transform:at(go, 1.12, 1.15), opacity:0, offset:.86}, {transform:at(go, 1.12, 1.15), opacity:0}]
-                     : [{transform:at(-go*.5, .8, 1), opacity:0}, {opacity:.75*c[6], offset:.25}, {opacity:.65*c[6], offset:.42}, {transform:at(go*.5, 1.15, 1), opacity:0, offset:.66}, {transform:at(go*.5, 1.15, 1), opacity:0}];
-      var an = cv.animate(fr, {duration:c[5]*1000*(crest ? 1 : 1.5), iterations:Infinity}); an.currentTime = c[5]*1000*(j[3] + j[2]*.13); if(!ctx.motion) an.pause();
-      veils.push({c:cv, a:an});
-    }
-    if(tint) dye(cv);
-    ctx.later(nextVeil, 30);
+  // One veil blowing by: from (x, y), turned by r, dir 1 to the right or -1 to the left.
+  function blow(kind, x, y, w, h, r, dir, secs, strong, wait, lit){
+    ctx.later(function(){
+      if(!ctx.lively() || !ctx.motion) return;
+      var crest = kind === "crest", c = veil(kind, w, h, lit), y0 = y - (crest ? h*.80 : h/2), go = crest ? 34 + w*.12 : w*.85;
+      c.style.transformOrigin = crest ? "0 80%" : "0 50%"; c.style.opacity = "0";
+      if(!c.animate){ c.remove(); return; }
+      function at(d, sx, sy){ return "translate(" + x.toFixed(1) + "px," + y0.toFixed(1) + "px) rotate(" + r.toFixed(1) + "deg) scaleX(" + dir + ") translateX(" + d.toFixed(0) + "px) scale(" + sx + "," + sy + ")"; }
+      var fr = crest ? [{transform:at(-6, .55, .6), opacity:0}, {opacity:strong, offset:.3}, {opacity:strong*.62, offset:.62}, {transform:at(go, 1.15, 1.2), opacity:0}]
+                     : [{transform:at(-go*.6, .75, 1), opacity:0}, {opacity:strong, offset:.34}, {opacity:strong*.8, offset:.6}, {transform:at(go*.5, 1.2, 1.05), opacity:0}];
+      var v = {c:c, a:c.animate(fr, {duration:secs*1000, easing:"cubic-bezier(.3,.2,.6,.9)"})};
+      veils.push(v);
+      v.a.onfinish = v.a.oncancel = function(){ c.remove(); veils = veils.filter(function(q){ return q !== v; }); };
+    }, wait*1000);
   }
-  function dye(cv){ var g = cv.getContext("2d"); g.globalCompositeOperation = "source-in"; g.fillStyle = css(tint); g.fillRect(0, 0, cv.width, cv.height); }
-  ctx.later(nextVeil, 1200);
+  function gust(){
+    var v = ctx.view, in1 = (v.x1 - v.x0)*.07, xa = Math.max(30, v.x0 + in1), xb = Math.min(1570, v.x1 - in1), tries = 12, n, i;
+    if(Math.random() < .3) wind = -wind;             // it holds for a while, then swings round
+    if(!spots) spots = A.brinks();
+    while(tries-- > 0){
+      var x = lerp(xa, xb, Math.random());
+      if(lastAt && tries > 2 && Math.abs(x - lastAt[0]) < 240*(xb - xa)/1560) continue;       // somewhere else each time
+      if(Math.random() < .55){
+        // Along a crest: a few veils, one after another as the gust runs along it.
+        var near = spots.filter(function(s){ return Math.abs(s[0] - x) < 30; });
+        if(!near.length) continue;
+        var s0 = near[Math.floor(Math.random()*near.length)], sc = clamp(1350/s0[2], .42, 1.25), reach = (90 + Math.random()*120)*sc, same = spots.filter(function(s){ return s[3] === s0[3] && Math.abs(s[0] - s0[0]) < reach && Math.abs(s[2] - s0[2]) < s0[2]*.35; });
+        n = 2 + Math.floor(Math.random()*3);
+        for(i = 0; i < n; i++){
+          var s = same[Math.floor(Math.random()*same.length)], w = (150 + Math.random()*150)*sc;
+          blow("crest", s[0], s[1] + 1, Math.round(w), Math.round((34 + Math.random()*26)*sc), wind*(1 + Math.random()*11), wind, 4.5 + Math.random()*3.5, (.65 + Math.random()*.35)*(sc < .6 ? .8 : 1), wind*(s[0] - s0[0] + reach)/reach*.6 + (wind < 0 ? 1.2 : 0) + Math.random()*.5, sunAt((s[0] - 800)/A.F*s[2], s[2], 25));
+        }
+      }else{
+        // Low across the sand: streamers side by side, following the ground.
+        var y = 600 + Math.random()*270, g = A.sandAt(x, y); if(!g) continue;
+        var z2 = g[1] + A.WZ*wind*90, x2 = g[0] + A.WX*wind*90; if(z2 < 170) continue;
+        var sx2 = 800 + A.F*x2/z2, sy2 = A.HOR - (A.groundAt(x2, z2) - A.CAMH)*A.F/z2, turn = Math.atan2(sy2 - y, Math.abs(sx2 - x))*180/Math.PI;
+        if(Math.abs(turn) > 32) continue;
+        var sg = clamp(430/g[1], .45, 1.35), lit = (sunAt(g[0], g[1], 8) + sunAt(x2, z2, 8))/2;
+        n = 2 + Math.floor(Math.random()*3);
+        for(i = 0; i < n; i++) blow("ground", x - wind*190*sg + (Math.random() - .5)*160*sg, y + (i - (n - 1)/2)*(26 + Math.random()*22)*sg, Math.round((300 + Math.random()*200)*sg), Math.round((24 + Math.random()*18)*sg), wind*turn + (Math.random() - .5)*5, wind, 4.5 + Math.random()*3, .7 + Math.random()*.3, i*.35 + Math.random()*.7, lit);
+      }
+      lastAt = [x];
+      return;
+    }
+  }
 
   /* ---- the camel ---- */
   var U = 17.5, STEP = 1.29, cam = null, camAt = 180 + Math.random()*600;
@@ -5646,6 +5830,7 @@ function dunesLife(ctx, landEl){
   (function tend(){
     ctx.later(function(){
       if(ctx.lively()){
+        if(ctx.motion && (gustIn -= 1) <= 0){ gust(); gustIn = 10 + Math.random()*10; }
         // The camel comes by every quarter to three quarters of an hour; a caravan, by daylight, more rarely.
         if(!cam && (camAt -= 1) <= 0) startCamel();
         if(seen() > .5 && !van && (vanAt -= 1) <= 0){
@@ -5664,9 +5849,9 @@ function dunesLife(ctx, landEl){
     update:function(np, sandC){
       p = np;
       back.w.style.opacity = seen().toFixed(3); back.w.style.display = seen() > .004 ? "" : "none";
-      var dr = (.46*smooth(.03, .12, p) + .16)*(1 - .62*smooth(.48, .6, p)); drift.w.style.opacity = dr.toFixed(3);
-      if(!tint || Math.abs(tint[0] - sandC[0]) + Math.abs(tint[1] - sandC[1]) + Math.abs(tint[2] - sandC[2]) > 5){ tint = sandC.slice(); veils.forEach(function(v){ dye(v.c); }); }
-      veils.forEach(function(v){ if(ctx.motion) v.a.play(); else v.a.pause(); });
+      var dr = (.34*smooth(.03, .12, p) + .62)*(1 - .5*smooth(.48, .6, p)); drift.w.style.opacity = dr.toFixed(3);
+      tint = sandC;
+      if(!ctx.motion) veils.slice().forEach(function(v){ v.a.cancel(); });
       if(!ctx.motion){ endCamel(); if(van){ van.c.remove(); van = null; } }
       wake();
     },
@@ -9972,10 +10157,10 @@ function openFriends(){
 var FR_FLAME = '<path d="M9 22C2 22 .5 16 3.5 11.5c.4 2.2 1.5 3 2.6 3C5.5 9 7.5 4 10 1c0 4 2 5.5 3.5 8 .6-.8.8-1.600.7-2.600C18.500 11 18 22 9 22z" fill="#EF9F27"/>' +
   '<path d="M9 22c-4 0-4.700-3.500-2.700-6.200.4 1.200 1 1.500 1.600 1.500 0-2.300.8-4 2-5.300.2 2.200 2.700 3.600 2.700 6C12.600 20.500 11.500 22 9 22z" fill="#D85A30"/>';
 function frBar(w, live){
-  var fill = '<i style="width:' + w + '%"></i>';
+  var fill = '<i style="width:' + w + '%">' + (live ? '<b></b>' : '') + '</i>';
   if(!live) return '<span class="bar">' + fill + '</span>';
   var lock = live === "lockin", says = lock ? "Locked in" : "Studying now";
-  return '<span class="bar now' + (lock ? ' lock' : '') + '" role="img" aria-label="' + says + '" title="' + says + '"><em><b></b></em>' + fill + '<em style="clip-path:inset(0 ' + (100 - w) + '% 0 0)"><b></b></em>' +
+  return '<span class="bar now' + (lock ? ' lock' : '') + '" role="img" aria-label="' + says + '" title="' + says + '">' + fill +
     (lock ? '<svg viewBox="0 0 18 22" aria-hidden="true" style="left:' + w + '%">' + FR_FLAME + '</svg>' : '') + '</span>';
 }
 
