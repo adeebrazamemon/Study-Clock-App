@@ -1055,6 +1055,9 @@
     body.scene:not(.fs) .page.on{animation-name:pageSlide}
     @keyframes pageSlide{from{transform:translateY(6px)}to{transform:none}}
     body.scene:not(.fs) .page.on.entering :is(.card,.ovpill,.footer) > *{animation:glassIn .22s ease-out}
+    /* Full screen too (and no slide there: the clock is fixed to the window). */
+    body.scene.fs .page.on{animation:none}
+    body.scene.fs .page.on.entering .sclock > *,body.scene.fs .page.on.entering .clockdisplay > *{animation:glassIn .22s ease-out}
     @keyframes glassIn{from{opacity:0}to{opacity:1}}
     dialog[open]{animation:dlgIn .18s ease-out}
     @keyframes dlgIn{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:none}}
@@ -1123,7 +1126,10 @@
   body.no-goal .sclock .sc-bar,body.no-goal .sclock .sc-goal{display:none}
   body.no-goal .sclock .sc-t{margin-bottom:0}
   /* Its buttons: quiet glass, faded until you touch (as in plain full screen). */
-  body.scene.fs.sc-min .controls{gap:10px}
+  /* (Each button fades itself: glass inside something half faded has no blur.) */
+  body.scene.fs.sc-min .controls{gap:10px;opacity:1}
+  body.scene.fs.sc-min .controls button{opacity:.25;transition:opacity .25s,transform .12s}
+  body.scene.fs.sc-min .clockwrap:hover .controls button,body.scene.fs.sc-min .controls:focus-within button,body.scene.fs.sc-min.touched .controls button{opacity:1}
   body.scene.fs.sc-min .controls button{background:rgba(8,10,20,var(--sc-a,.32));color:#fff;border:1px solid rgba(255,255,255,.2);
     -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);padding:9px 18px;box-shadow:none}
   body.scene.fs.sc-min .controls button.primary{background:rgba(255,255,255,.22);font-weight:600}
@@ -1684,6 +1690,9 @@ function injectCss(){
 }
 
 /* ---------- mounting ---------- */
+// By the clock, the day goes on past p = 1 (deep night): 1 to 1.3 is the night
+// turning back into the first light of p = 0. Your goal never goes past 1.
+var DAY_END = 1.3;
 function mount(host, id, opts){
   opts = opts || {};
   var def = DEFS[id]; if(!def) return null;
@@ -1735,7 +1744,7 @@ function mount(host, id, opts){
     id:id, host:host,
     update:function(s){
       s = Object.assign({p:0, mode:"focus", running:false, motion:true}, s || {});
-      s.p = clamp(s.p);
+      s.p = clamp(s.p, 0, DAY_END);
       ctx.motion = !!s.motion && !ctx.thumb;
       svg.classList.toggle("still", !ctx.motion);
       // Fine-grained (1/50,000 of the day), so a long goal glides along each
@@ -3323,7 +3332,7 @@ var WINTER_LIGHTS = [
  {sun:[.22, .4, .42], sky:[.09, .16, .27], fog:[.08, .16, .27], fogDist:12000, fogAmt:.7, mist:.3, alpen:0, exposure:1.25, shadowLen:.5, shadowA:.12, sparkle:.12, night:1, wrap:.35}
 ];
 // Which stage shows at a given progress ([p, stage]); between stops it crossfades.
-var WINTER_STOPS = [[0, 0], [.22, 1], [.42, 2], [.6, 3], [.86, 3], [1, 4]];
+var WINTER_STOPS = [[0, 0], [.22, 1], [.42, 2], [.6, 3], [.86, 3], [1, 4], [1.14, 3], [1.3, 0]];
 var WINTER_SKY = [
  {p:0,   top:"#4f86d6", mid:"#8fbaea", hor:"#f4cfb0", cloud:"#fff1e8"},
  {p:.22, top:"#2f78d8", mid:"#7db6ef", hor:"#d8ebfb", cloud:"#ffffff"},
@@ -3331,7 +3340,10 @@ var WINTER_SKY = [
  {p:.52, top:"#1f2a62", mid:"#4a4d92", hor:"#8a78b4", cloud:"#5a5a8a"},
  {p:.6,  top:"#0a1238", mid:"#16285e", hor:"#2c4486", cloud:"#2a3666"},
  {p:.86, top:"#0a1238", mid:"#172a60", hor:"#2e4688", cloud:"#2a3666"},
- {p:1,   top:"#050d22", mid:"#0b2440", hor:"#17405a", cloud:"#10263a"}
+ {p:1,   top:"#050d22", mid:"#0b2440", hor:"#17405a", cloud:"#10263a"},
+ {p:1.14, top:"#0a1238", mid:"#172a60", hor:"#2e4688", cloud:"#2a3666"},
+ {p:1.22, top:"#2a3f86", mid:"#6f76b4", hor:"#c99ab0", cloud:"#8f86b0"},
+ {p:1.3, top:"#4f86d6", mid:"#8fbaea", hor:"#f4cfb0", cloud:"#fff1e8"}
 ];
 function winterStage(p){ return stageFrom(WINTER_STOPS, p); }
 
@@ -3707,8 +3719,8 @@ function buildWinter(ctx){
   var houses = [], lamps = [], overlayBuilt = false, driftBuilt = false, winsBuilt = false;
   function applyLights(p){
     if(!winsBuilt && overlayBuilt && p > .36){ winsBuilt = true; setTimeout(buildWindows, 0); }
-    houses.forEach(function(hs){ var on = smooth(hs.th, hs.th + .03, p).toFixed(3); hs.nodes.forEach(function(n){ n.setAttribute("opacity", on); }); });
-    lamps.forEach(function(lp){ lp.setAttribute("opacity", smooth(.4, .44, p).toFixed(3)); });
+    houses.forEach(function(hs){ var off = 1.14 + (hs.th - .38)*.5, on = (smooth(hs.th, hs.th + .03, p)*(1 - smooth(off, off + .03, p))).toFixed(3); hs.nodes.forEach(function(n){ n.setAttribute("opacity", on); }); });
+    lamps.forEach(function(lp){ lp.setAttribute("opacity", (smooth(.4, .44, p)*(1 - smooth(1.2, 1.26, p))).toFixed(3)); });
   }
   // The windows, each house lighting up at its own moment. The same images
   // serve every mount at this resolution.
@@ -3822,12 +3834,13 @@ function buildWinter(ctx){
       showLand(p);
       var c = keyed(WINTER_SKY, p, ["top", "mid", "hor", "cloud"]); cur = c;
       set(sky[0], {"stop-color":css(c.top)}); set(sky[1], {"stop-color":css(c.mid)}); set(sky[2], {"stop-color":css(c.hor)});
-      var night = smooth(.5, .6, p); nightNow = night;
+      var dawn = smooth(1.14, 1.3, p), night = smooth(.5, .6, p)*(1 - smooth(1.14, 1.28, p)); nightNow = night;
       stars.setAttribute("opacity", (night*(1 - .3*smooth(.9, 1, p))).toFixed(3));
-      aurora.setAttribute("opacity", smooth(.86, .97, p).toFixed(3));
+      aurora.setAttribute("opacity", (smooth(.86, .97, p)*(1 - smooth(1.01, 1.12, p))).toFixed(3));
       // A low winter sun at the left, sinking behind the range by dusk.
       var sx = lerp(330, 230, smooth(0, .45, p)), sy = lerp(250, 520, smooth(.08, .48, p));
-      set(sunAt, {transform:"translate(" + f1(sx) + " " + f1(sy) + ")", opacity:(1 - smooth(.42, .52, p)).toFixed(3)});
+      if(p > 1){ sx = 330; sy = lerp(440, 250, dawn); }
+      set(sunAt, {transform:"translate(" + f1(sx) + " " + f1(sy) + ")", opacity:(1 - smooth(.42, .52, p) + dawn).toFixed(3)});
       sunG.forEach(function(s2){ s2.setAttribute("stop-color", css(mix(c.hor, WHITE, .5))); });
       // The moon comes up from behind the range at nightfall and crosses the
       // sky, leaving to the right as the northern lights come out.
@@ -3842,10 +3855,10 @@ function buildWinter(ctx){
       smokeG.setAttribute("fill", css(mix(mix(c.hor, WHITE, .5), c.top, .3*night)));
       smokeG.setAttribute("opacity", (.55 - .25*night).toFixed(3));
       tintPlumes();
-      sparkG.setAttribute("opacity", (1 - smooth(.3, .45, p)).toFixed(3));
+      sparkG.setAttribute("opacity", (1 - smooth(.3, .45, p) + smooth(1.24, 1.3, p)).toFixed(3));
       // Light flurries by day, steady snow through the night, stopping for the lights.
-      var fall = (.3 + .7*smooth(.4, .56, p))*(1 - smooth(.84, .93, p));
-      snowFar.show(fall); snowNear.show(fall*smooth(.38, .56, p));
+      var fall = p > 1 ? .3*smooth(1.12, 1.26, p) : (.3 + .7*smooth(.4, .56, p))*(1 - smooth(.84, .93, p));
+      snowFar.show(fall); snowNear.show(p > 1 ? 0 : fall*smooth(.38, .56, p));
     },
     tones:function(){
       var c = cur || keyed(WINTER_SKY, 0, ["top", "mid", "hor"]), st = winterStage(lastP);
@@ -5396,7 +5409,7 @@ var DUNES_LIGHTS = [
  {L:DunesArt.unit([.92, .17, .34]), sun:[2.35, 1.05, .48], sky:[.25, .24, .46], back:[.12, .07, .14], bounce:.15, fog:[.78, .46, .50], fogSun:[1, .60, .32], sunX:1400, fogDist:6500, fogAmt:.86, exposure:1.0},
  {L:DunesArt.unit([-.74, .44, .30]), sun:[.33, .375, .46], sky:[.040, .060, .112], back:[.010, .015, .030], bounce:.08, night:.88, fog:[.060, .092, .180], fogDist:7000, fogAmt:.85, exposure:1.05}
 ];
-var DUNES_STOPS = [[0, 0], [.09, 1], [.2, 2], [.32, 3], [.45, 4], [.6, 5], [1, 5]];
+var DUNES_STOPS = [[0, 0], [.09, 1], [.2, 2], [.32, 3], [.45, 4], [.6, 5], [1.08, 5], [1.3, 0]];
 var DUNES_SKY = [
  {p:0,   top:"#4a5f9a", mid:"#c4a6b8", hor:"#f6c49a", cloud:"#ffd8c8", cshade:"#9a8ab0", sun:"#ffe0b8"},
  {p:.09, top:"#3c68b4", mid:"#9cbce0", hor:"#f0d6b8", cloud:"#fff2e8", cshade:"#b8b8d0", sun:"#fff0d8"},
@@ -5405,10 +5418,13 @@ var DUNES_SKY = [
  {p:.45, top:"#3b3a7a", mid:"#d6705a", hor:"#ffb050", cloud:"#ffb088", cshade:"#8a4a6a", sun:"#ffc070"},
  {p:.52, top:"#1c2050", mid:"#4a3266", hor:"#b8584e", cloud:"#5a3a5a", cshade:"#2a2040", sun:"#ff9050"},
  {p:.6,  top:"#070b1e", mid:"#0e1634", hor:"#1c2a50", cloud:"#1a2038", cshade:"#0c1020", sun:"#ff9050"},
- {p:1,   top:"#04060f", mid:"#0a1230", hor:"#1b2a4e", cloud:"#10182c", cshade:"#080c18", sun:"#ff9050"}
+ {p:1,   top:"#04060f", mid:"#0a1230", hor:"#1b2a4e", cloud:"#10182c", cshade:"#080c18", sun:"#ff9050"},
+ {p:1.1, top:"#0a1130", mid:"#1c2450", hor:"#4a4268", cloud:"#2a2c4c", cshade:"#141830", sun:"#ffb080"},
+ {p:1.2, top:"#26356e", mid:"#75699a", hor:"#d89a86", cloud:"#a8849c", cshade:"#54507c", sun:"#ffc898"},
+ {p:1.3, top:"#4a5f9a", mid:"#c4a6b8", hor:"#f6c49a", cloud:"#ffd8c8", cshade:"#9a8ab0", sun:"#ffe0b8"}
 ];
 // The sun: up on the left at dawn, across the sky, down on the right at sunset.
-var DUNES_SUN = [[0, 170, 436], [.09, 380, 250], [.2, 760, 70], [.32, 1140, 220], [.45, 1430, 426], [.55, 1490, 560], [1, 1490, 560]];
+var DUNES_SUN = [[0, 170, 436], [.09, 380, 250], [.2, 760, 70], [.32, 1140, 220], [.45, 1430, 426], [.55, 1490, 560], [1, 1490, 560], [1.001, 120, 560], [1.12, 120, 560], [1.3, 170, 436]];
 function dunesStage(p){ return stageFrom(DUNES_STOPS, p); }
 function dunesSun(p){
   for(var i = 1; i < DUNES_SUN.length; i++) if(p <= DUNES_SUN[i][0]){ var a = DUNES_SUN[i - 1], b = DUNES_SUN[i], t = smooth(0, 1, (p - a[0])/((b[0] - a[0]) || 1)); return [lerp(a[1], b[1], t), lerp(a[2], b[2], t)]; }
@@ -5877,7 +5893,7 @@ function dunesLife(ctx, landEl){
 
   /* ---- keeping it all going, only while there's something to see ---- */
   var raf = 0, lastT = 0, acc = 0, accV = 0;
-  function seen(){ return 1 - smooth(.52, .57, p); }     // the caravan: by day, and best of all at sunset
+  function seen(){ return 1 - smooth(.52, .57, p) + smooth(1.16, 1.24, p); }     // the caravan: by day, and best of all at sunset
   function busy(){ return cam || van; }
   function frame(t){
     raf = 0;
@@ -5911,7 +5927,7 @@ function dunesLife(ctx, landEl){
     update:function(np, sandC){
       p = np;
       back.w.style.opacity = seen().toFixed(3); back.w.style.display = seen() > .004 ? "" : "none";
-      var dr = (.34*smooth(.03, .12, p) + .62)*(1 - .5*smooth(.48, .6, p)); drift.w.style.opacity = dr.toFixed(3);
+      var dr = p > 1 ? lerp(.48, .62, smooth(1.08, 1.3, p)) : (.34*smooth(.03, .12, p) + .62)*(1 - .5*smooth(.48, .6, p)); drift.w.style.opacity = dr.toFixed(3);
       tint = sandC;
       if(!ctx.motion) veils.slice().forEach(function(v){ v.a.cancel(); });
       if(!ctx.motion){ endCamel(); if(van){ van.c.remove(); van = null; } }
@@ -5961,12 +5977,12 @@ function buildDunes(ctx){
     });
   }
   function mwPose(p){
-    var on = p > .5;
+    var on = p > .5 && p < 1.25, left = 1 - smooth(1.06, 1.22, p);   // gone again by first light
     if(on !== mwOn){ if(on && !mwTurn.firstChild) mwBuild(); mwOn = on; mwWrap.style.visibility = on ? "" : "hidden"; }
     if(!on) return;
     var t = smooth(.54, 1, p);
     mwWrap.classList.toggle("still", !ctx.motion);
-    mwWrap.style.opacity = smooth(.5, .64, p).toFixed(3);
+    mwWrap.style.opacity = (smooth(.5, .64, p)*left).toFixed(3);
     if(mwCv) mwCv.style.opacity = smooth(.55, .82, p).toFixed(3);
     mwTurn.style.transform = "translate(" + lerp(430, 560, t).toFixed(1) + "px," + lerp(500, 330, t).toFixed(1) + "px) rotate(" + lerp(-16, -37, t).toFixed(2) + "deg)";
   }
@@ -5993,7 +6009,7 @@ function buildDunes(ctx){
   }
   (function loop(){
     ctx.later(function(){
-      if(pNow > .8 && ctx.lively() && Date.now() >= nextShot){
+      if(pNow > .8 && pNow < 1.1 && ctx.lively() && Date.now() >= nextShot){
         shoot();
         nextShot = Date.now() + (pNow > .95 ? 9000 + Math.random()*22000 : 30000 + Math.random()*60000);
       }
@@ -6021,12 +6037,12 @@ function buildDunes(ctx){
       var c = keyed(DUNES_SKY, p, ["top", "mid", "hor", "cloud", "cshade", "sun"]); cur = c;
       set(sky[0], {"stop-color":css(c.top)}); set(sky[1], {"stop-color":css(c.mid)}); set(sky[2], {"stop-color":css(c.hor)});
       var sp = dunesSun(p);
-      set(sunAt, {transform:"translate(" + f1(sp[0]) + " " + f1(sp[1]) + ")", opacity:(1 - smooth(.5, .57, p)).toFixed(3)});
+      set(sunAt, {transform:"translate(" + f1(sp[0]) + " " + f1(sp[1]) + ")", opacity:(1 - smooth(.5, .57, p) + smooth(1.12, 1.26, p)).toFixed(3)});
       sunG.forEach(function(s2){ s2.setAttribute("stop-color", css(c.sun)); });
       sunDisc.setAttribute("fill", css(mix(c.sun, WHITE, .6)));
       mwPose(p);
-      clouds.tint(c.cloud, c.cshade); clouds.show(.85*(1 - .7*smooth(.5, .62, p))*(1 - .5*smooth(.12, .2, p)*(1 - smooth(.32, .42, p)))); clouds.motion(ctx.motion);
-      if(life) life.update(p, mix(mix(c.hor, [236, 186, 130], .6), [96, 112, 150], smooth(.5, .62, p)));
+      clouds.tint(c.cloud, c.cshade); clouds.show(.85*(1 - .7*smooth(.5, .62, p)*(1 - smooth(1.08, 1.28, p)))*(1 - .5*smooth(.12, .2, p)*(1 - smooth(.32, .42, p)))); clouds.motion(ctx.motion);
+      if(life) life.update(p, mix(mix(c.hor, [236, 186, 130], .6), [96, 112, 150], smooth(.5, .62, p)*(1 - smooth(1.08, 1.28, p))));
     },
     tones:function(){
       var c = cur || keyed(DUNES_SKY, 0, ["top", "mid", "hor"]), st = dunesStage(lastP || 0);
@@ -6041,26 +6057,33 @@ function buildDunes(ctx){
 
 var DEFS = {
   // still: the moment "Scene follows: Nothing" holds.
-  valley:{name:"Valley", blurb:"The sun sets as you work, night falls, and it rises when you hit your goal.", time:true, sample:.44, still:.33, build:buildValley},
+  valley:{name:"Valley", blurb:"The sun sets as you work, night falls, and it rises when you hit your goal.", sample:.44, still:.33, build:buildValley},
   countryside:{name:"Countryside", blurb:"A cottage garden under great old oaks: a misty dawn, the daisies opening, a bright summer day, then golden hour through the trees. At your goal a golden sunset, the windows lit and fireflies in the meadow.", sample:.72, still:.72, build:buildCountry},
   rain:{name:"Rain", blurb:"Light rain to start, a downpour by mid-goal, then it clears to a rainbow when you hit your goal.", sample:.95, still:.5, build:buildRain},
   dunes:{name:"Dunes", blurb:"A sea of sand dunes: a cool dawn, a blazing noon and a fiery sunset, then night falls and the Milky Way rises over the dunes. Now and then a camel wanders by. At your goal its core blazes overhead, with shooting stars.", sample:.45, still:1, build:buildDunes},
   winter:{name:"Winter", blurb:"An alpine village under a snowy massif: morning alpenglow, a bright afternoon, a pink sunset, then a moonlit snowy night as the windows light up. The northern lights come out at your goal.", sample:.05, still:.66, build:buildWinter}
 };
 
-// Valley by the clock instead of the goal: afternoon at 2pm, sunset ~7:30pm,
-// night from 9pm, first light ~5am, sunrise ~6:30am; mornings look like afternoon.
-function timeOfDay(d){
-  var h = d.getHours() + d.getMinutes()/60;
-  var K = [[0, .7], [5, .86], [6, .95], [6.5, 1], [6.51, 0], [14, 0], [17.5, .3], [19.5, .44], [20.5, .52], [21.5, .6], [24, .7]];
+// "Moves with: Time of day": where each scene stands at each hour, as [hour, p]
+// (p above 1 is the night turning back into dawn, see DAY_END).
+var HOURS = {
+  // Afternoon at 2pm, sunset ~7:30pm, night from 9pm, first light ~5am, sunrise ~6:30am; mornings look like afternoon.
+  valley:[[0, .7], [5, .86], [6, .95], [6.5, 1], [6.51, 0], [14, 0], [17.5, .3], [19.5, .44], [20.5, .52], [21.5, .6], [24, .7]],
+  // Dawn ~6:15am, a blazing noon, sunset ~6:45pm, dark by 8:30pm; the Milky Way climbs until the first light at 4:45am.
+  dunes:[[0, .84], [4.4, 1], [6.25, 1.3], [6.26, 0], [9, .09], [12.5, .2], [16.2, .32], [18.7, .45], [20.4, .6], [24, .84]],
+  // A short winter day: alpenglow ~7:30am, sunset ~4:45pm, snow through the evening, the northern lights from 11pm to 4am.
+  winter:[[0, 1], [4, 1], [5.6, 1.14], [7.5, 1.3], [7.51, 0], [10.5, .2], [13.5, .24], [15.3, .28], [16.7, .42], [18.2, .6], [21.8, .86], [23.4, 1], [24, 1]]
+};
+function timeOfDay(id, d){
+  var h = d.getHours() + d.getMinutes()/60 + d.getSeconds()/3600, K = HOURS[id]; if(!K) return 0;
   for(var i = 1; i < K.length; i++) if(h <= K[i][0]){ var a = K[i-1], b = K[i]; return lerp(a[1], b[1], (h - a[0])/((b[0] - a[0]) || 1)); }
-  return .7;
+  return K[K.length - 1][1];
 }
 
 window.Scenes = {
-  list:Object.keys(DEFS).map(function(k){ return {id:k, name:DEFS[k].name, blurb:DEFS[k].blurb, time:!!DEFS[k].time, sample:DEFS[k].sample}; }),
+  list:Object.keys(DEFS).map(function(k){ return {id:k, name:DEFS[k].name, blurb:DEFS[k].blurb, time:!!HOURS[k], sample:DEFS[k].sample}; }),
   has:function(id){ return !!DEFS[id]; },
-  supportsTime:function(id){ return !!(DEFS[id] && DEFS[id].time); },
+  supportsTime:function(id){ return !!HOURS[id]; },
   stillPoint:function(id){ return DEFS[id] && DEFS[id].still != null ? DEFS[id].still : 1; },
   mount:mount,
   timeOfDay:timeOfDay
@@ -7472,7 +7495,7 @@ function cycleTheme(){
    The scene engine (Scenes, in its own script above) draws the backdrop; this
    part decides what it shows. A scene moves with today's share of the daily
    goal (capped at 100%, so going past it just stays at the finished look), or
-   for Valley optionally with the time of day. Forward progress eases in over a
+   for Valley, Dunes and Winter optionally with the time of day. Forward progress eases in over a
    few seconds; when progress drops back (a new day, a reset, an edit) the scene
    winds back gradually over three minutes instead of snapping. */
 var sceneInst = null, sceneId = "none";
@@ -7493,7 +7516,7 @@ function sceneTimeMode(){ return state.settings.sceneDrive === "time" && scenesR
 function sceneStillMode(){ return (state.settings.sceneStatic === true || state.settings.sceneDrive === "still") && scenesReady(); }
 function sceneTarget(){
   if(sceneStillMode()) return Scenes.stillPoint(sceneId);
-  if(sceneTimeMode()) return Scenes.timeOfDay(new Date());
+  if(sceneTimeMode()) return Scenes.timeOfDay(sceneId, new Date());
   var rec = state.days[key(new Date())] || {}, total = 0;
   for(var c in rec) total += rec[c];
   // Plus the seconds of the block running right now that aren't banked yet,
@@ -7689,8 +7712,8 @@ function renderSceneGallery(){
   var stat = state.settings.sceneStatic === true || state.settings.sceneDrive === "still";
   lock("f-scene-static", "in-scene-static", !live);
   document.getElementById("in-scene-static").value = stat ? "static" : "dynamic";
-  // A dynamic scene moves with your goal, or (Valley only) with the time of
-  // day; on the others the choice is locked to the goal.
+  // A dynamic scene moves with your goal, or (Valley, Dunes, Winter) with the
+  // time of day; on the others the choice is locked to the goal.
   var timeOk = live && Scenes.supportsTime(cur);
   lock("f-scene-drive", "in-scene-drive", !timeOk || stat);
   lock("f-scene-preview", "scene-preview-open", !live);
