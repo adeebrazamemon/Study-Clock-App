@@ -3588,8 +3588,11 @@ function buildWinter(ctx){
       var sx = lerp(330, 230, smooth(0, .45, p)), sy = lerp(250, 520, smooth(.08, .48, p));
       set(sunAt, {transform:"translate(" + f1(sx) + " " + f1(sy) + ")", opacity:(1 - smooth(.42, .52, p)).toFixed(3)});
       sunG.forEach(function(s2){ s2.setAttribute("stop-color", css(mix(c.hor, WHITE, .5))); });
-      // The moon rises at nightfall and sets as the northern lights come out.
-      set(moon, {transform:"translate(1230 " + f1(lerp(300, 130, smooth(.5, .85, p))) + ")", opacity:(smooth(.5, .6, p)*(1 - smooth(.88, .97, p))).toFixed(3)});
+      // The moon comes up from behind the range at nightfall and crosses the
+      // sky, leaving to the right as the northern lights come out.
+      var mt = clamp((p - .49)/(.96 - .49)), mh = 2*mt - 1, v = ctx.view;
+      set(moon, {transform:"translate(" + f1(lerp(v.x0 + v.vw*.4, v.x0 + v.vw + 130, mt)) + " " + f1(120 + mh*mh*(mt < .5 ? 250 : 110)) + ")",
+        opacity:mt > 0 && mt < 1 ? smooth(.5, .56, p).toFixed(3) : 0});
       clouds.tint(c.cloud, mix(c.cloud, c.mid, .45));
       clouds.show(.9 - .5*night); clouds.motion(ctx.motion);
       mistG.forEach(function(s2){ s2.setAttribute("stop-color", css(mix(c.hor, WHITE, .35))); });
