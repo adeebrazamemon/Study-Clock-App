@@ -1434,7 +1434,7 @@
     <!-- A quick, no-guessing way to confirm a sideloaded APK actually
          updated -- bump this alongside build.gradle's versionName. -->
     <div class="appinfo">
-      <p class="hint" id="appversion">App version 4.8.6</p>
+      <p class="hint" id="appversion">App version 4.8.7</p>
       <a class="linklike" id="dl-apk"
          href="https://github.com/adeebrazamemon/Study-Clock-App/releases/latest/download/app-debug.apk">Download the Android app (APK)</a>
     </div>
@@ -1762,7 +1762,9 @@ function measure(ctx){
   var r = ctx.svg.getBoundingClientRect();
   if(!r.width || !r.height) return false;
   var s = Math.max(r.width/W, r.height/H), vw = r.width/s, x0 = 800 - vw/2;
-  var changed = Math.abs(x0 - ctx.view.x0) > .5 || Math.abs(s - (ctx.view.s || 0)) > .001 || !ctx.measured;
+  // (The height on its own counts: going full screen from a maximised window
+  // changes nothing else, and every layer has to move down with the land.)
+  var changed = Math.abs(x0 - ctx.view.x0) > .5 || Math.abs(s - (ctx.view.s || 0)) > .001 || Math.abs(r.width - (ctx.view.w || 0)) > .5 || Math.abs(r.height - (ctx.view.h || 0)) > .5 || !ctx.measured;
   ctx.measured = true;
   ctx.view = {x0:x0, x1:800 + vw/2, vw:vw, k:Math.min(1, vw/1100), s:s, w:r.width, h:r.height};
   return changed;
