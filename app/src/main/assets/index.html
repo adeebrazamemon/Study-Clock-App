@@ -211,11 +211,11 @@
   .face{position:relative;width:min(250px,62vw,calc(100dvh - 380px));height:min(250px,62vw,calc(100dvh - 380px));margin:0 auto;container-type:inline-size}
   .face svg{display:block;width:100%;height:100%}
   .ring-track{fill:none;stroke:var(--line);stroke-width:6}
-  /* Matches the 250ms tick interval exactly. A longer transition here
-     restarts before the previous one finishes on every tick, which is
-     what caused the visible stutter (worse on a short test block, where
-     each step is a bigger jump). */
+  /* Glides to a new place on a reset or a change of mode. While a block runs
+     the ring is moved along in steps too small to see (ringStep), and a
+     transition on top would redraw it on every frame for nothing. */
   .ring-arc{fill:none;stroke:var(--focus);stroke-width:6;stroke-linecap:round;transition:stroke-dashoffset .25s linear}
+  .ring-arc.live{transition:none}
   .tickmark{stroke:var(--line);stroke-width:2}
   .tickmark.major{stroke:var(--muted);stroke-width:3}
   .hand{stroke:var(--focus);stroke-width:4;stroke-linecap:round}
@@ -6795,6 +6795,46 @@ function renderTod(){
 // browser lay out and repaint, which adds up on a phone over a scene.
 function setText(el, s){ if(el && el.textContent !== s) el.textContent = s; }
 
+/* The ring (and the analog hand) glide instead of jumping once a second. They
+   are only redrawn when they would have moved about half a pixel -- a few times
+   a second in a short break, about once in a long block -- so it looks
+   continuous without redrawing on every frame. */
+var ringTimer = 0;
+function placeRing(){
+  var arc = document.getElementById("arc");
+  if(!arc) return;                       // (Lock in has no ring)
+  var live = running || !!mirror, left = remaining;
+  if(mirror && !running) left = runRemaining(mirror);
+  else if(running) left -= Math.max(0, Date.now() - lastTick)/1000;   // since the last tick
+  // Elapsed share. The ring keeps only what is left, starting where the hand is,
+  // so both empty clockwise from twelve.
+  var used = 1 - Math.max(0, Math.min(1, left/(blockLen || modeSeconds(mode) || 1)));
+  if(arc.classList.contains("live") !== live) arc.classList.toggle("live", live);
+  // One dash as long as the whole ring, pushed along it: the circle's own end
+  // (at twelve) cuts it off, so that end can't move. (Its length used to
+  // change at once while the offset glided, and the end jerked every second.)
+  arc.style.strokeDasharray = CIRC + " " + CIRC;
+  arc.style.strokeDashoffset = (-CIRC*used).toFixed(3);
+  var hand = document.getElementById("hand");
+  if(hand){
+    var ang = -used*Math.PI*2 - Math.PI/2;
+    hand.setAttribute("x2", (110+Math.cos(ang)*78).toFixed(2));
+    hand.setAttribute("y2", (110+Math.sin(ang)*78).toFixed(2));
+  }
+}
+// Not running, hidden or off screen: it stops by itself, and the clock's own
+// redraw each second (renderClock) sets it going again.
+function ringGo(){
+  if(ringTimer || reduceMotion || document.hidden || !(running || mirror)) return;
+  var arc = document.getElementById("arc"), w = arc ? arc.ownerSVGElement.clientWidth : 0;
+  if(!w) return;
+  var speed = Math.PI*w*(100/110)/(blockLen || 1), step = .4;         // pixels a second, pixels
+  ringTimer = setTimeout(function(){
+    ringTimer = 0;
+    if(document.hidden || !(running || mirror)) return;
+    placeRing(); ringGo();
+  }, Math.max(50, Math.min(1000, 1000*step/speed)));
+}
 function renderClock(){
   // Lock in has its own face (no ring, nothing running out), whatever the style.
   var style = mode === "lockin" ? "lock" : state.settings.style;
@@ -6823,25 +6863,8 @@ function renderClock(){
     setText(document.getElementById("sc-goal"), fmtHM(todaySecs) + " of " + fmtShort(goalSecs) + " today");
   }
 
-  var total = blockLen || modeSeconds(mode) || 1;
-  var frac = Math.max(0, Math.min(1, remaining/total));   // (Lock in has no ring)
-  // Elapsed share. The ring keeps only what is left, starting where the hand is,
-  // so both empty clockwise from twelve.
-  var used = 1 - frac;
-  var arc = document.getElementById("arc");
-  if(arc){
-    // One dash as long as the whole ring, pushed along it: the circle's own end
-    // (at twelve) cuts it off, so that end can't move. (Its length used to
-    // change at once while the offset glided, and the end jerked every second.)
-    arc.style.strokeDasharray = CIRC + " " + CIRC;
-    arc.style.strokeDashoffset = -(CIRC*used);
-  }
-  var hand = document.getElementById("hand");
-  if(hand){
-    var ang = -used*Math.PI*2 - Math.PI/2;
-    hand.setAttribute("x2", (110+Math.cos(ang)*78).toFixed(1));
-    hand.setAttribute("y2", (110+Math.sin(ang)*78).toFixed(1));
-  }
+  placeRing();
+  ringGo();
 
   renderTod();
   // Pause while running; "Continue here" when another device is running it;
