@@ -20,7 +20,7 @@ android {
         // workflow's run number), so the app can tell there's a newer one even
         // when the name below hasn't changed.
         versionCode Math.max(59, (System.getenv("GITHUB_RUN_NUMBER") ?: "0").toInteger())
-        versionName "4.9.1"
+        versionName "4.9.2"
     }
 
     signingConfigs {

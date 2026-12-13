@@ -36,7 +36,7 @@ import java.util.concurrent.Executors;
  *
  * Every build on GitHub publishes app-version.json beside app-debug.apk (see
  * build.yml). Opening the app reads that small file; if it names a newer build,
- * the page asks whether to update. On Wi-Fi the APK is fetched beforehand, on
+ * the page asks whether to update. On Wi-Fi the APK is fetched meanwhile, on
  * mobile data only once the answer is yes. Installing goes through Android's
  * own PackageInstaller, which refuses anything not signed with this app's key.
  * From Android 12 an app may update itself without a further question; older
@@ -58,7 +58,7 @@ final class Updater {
             "https://github.com/adeebrazamemon/Study-Clock-App/releases/latest/download/";
     // (For some minutes after a release GitHub goes on answering these addresses
     // with the files before it. Asked with something added, it looks afresh.)
-    private static final long EVERY_MS = 10 * 60 * 1000L;
+    private static final long EVERY_MS = 15 * 1000L;   // (opening it reports twice)
     private static final long WANTED_MS = 5 * 60 * 1000L;
 
     /** The one the install result is reported to (see UpdateReceiver). */
@@ -74,6 +74,7 @@ final class Updater {
     private volatile long size = 0L;
     private volatile long code = 0L;
     private volatile int pct = 0;
+    private volatile boolean fetching = false;
     private volatile long checkedAt = 0L;
     private volatile long committedAt = 0L;
 
@@ -93,11 +94,16 @@ final class Updater {
                 if (busy()) return;
                 try {
                     if (!newer()) { set("none"); return; }
-                    if (!have() && !metered()) {
-                        try { download(); } catch (Exception e) { /* asked again on "Update" */ }
-                    }
+                    if (wanted()) { set("ready"); install(); return; }
+                    // Say so at once; the download goes on behind it, so that
+                    // "Update" has little or nothing left to wait for.
+                    boolean ahead = !have() && !metered();
+                    if (ahead) { pct = 0; fetching = true; }
                     set("ready");
-                    if (wanted()) install();
+                    if (ahead) {
+                        try { download(); } catch (Exception e) { /* asked again on "Update" */ }
+                        finally { fetching = false; }
+                    }
                 } catch (Exception e) {
                     // No connection, most likely. An update already found stays found.
                     if (code > 0L) set("ready"); else set(force ? "offline" : "none");
@@ -110,6 +116,8 @@ final class Updater {
     void install() {
         if (code <= 0L || "installing".equals(state)) return;
         prefs().edit().putLong(WANTED, System.currentTimeMillis()).apply();
+        // Already on its way: show how far it has got (what follows waits for it).
+        if (fetching) set("loading");
         work.execute(new Runnable() {
             @Override public void run() {
                 if ("installing".equals(state)) return;      // (tapped twice)

@@ -1456,7 +1456,7 @@
     <!-- A quick, no-guessing way to confirm a sideloaded APK actually
          updated -- bump this alongside build.gradle's versionName. -->
     <div class="appinfo">
-      <p class="hint" id="appversion">App version 4.9.1</p>
+      <p class="hint" id="appversion">App version 4.9.2</p>
       <a class="linklike" id="dl-apk"
          href="https://github.com/adeebrazamemon/Study-Clock-App/releases/latest/download/app-debug.apk">Download the Android app (APK)</a>
       <button type="button" class="linklike" id="upd-check" hidden>Check for updates</button>
@@ -10783,13 +10783,15 @@ function adoptNativeState(){
 }
 // MainActivity calls this from onResume, which -- unlike visibilitychange --
 // reliably fires every time the app comes back to the foreground.
-window.__nativeResume = function(){ adoptNativeState(); if(NATIVE && window.AndroidTimer.checkUpdate) window.AndroidTimer.checkUpdate(false); };
+window.__nativeResume = function(){ adoptNativeState(); lookForUpdate(); };
 
 /* ---------- the Android app updates itself ----------
-   Opening it looks for a newer build (Updater.java does the looking, fetching
-   and installing, and tells __update how it's going). It only asks while no
-   timer is running: updating closes the app for a moment. */
+   Every time it's opened it looks for a newer build (Updater.java does the
+   looking, fetching and installing, and tells __update how it's going), and
+   every half hour while it's left open. "Later" is until it's next opened. It
+   only asks while no timer is running: updating closes the app for a moment. */
 var upd = {state:"none"}, updLater = 0, updAsked = false, updShown = "";
+function lookForUpdate(){ if(!NATIVE || !window.AndroidTimer.checkUpdate) return; updLater = 0; showUpdate(); window.AndroidTimer.checkUpdate(false); }
 window.__update = function(u){ upd = u || {state:"none"}; showUpdate(); };
 function showUpdate(){
   if(!NATIVE) return;
@@ -10816,7 +10818,8 @@ if(NATIVE && window.AndroidTimer.checkUpdate){
     if(upd.state === "ready" || upd.state === "failed") window.AndroidTimer.installUpdate();
     else{ updAsked = true; window.AndroidTimer.checkUpdate(true); }
   });
-  setTimeout(function(){ window.AndroidTimer.checkUpdate(false); }, 2000);
+  setTimeout(function(){ window.AndroidTimer.checkUpdate(false); }, 1200);
+  setInterval(function(){ if(!document.hidden) window.AndroidTimer.checkUpdate(false); }, 30*60000);
 }
 window.addEventListener("beforeunload", function(){ save(true); });
 document.addEventListener("visibilitychange", function(){
