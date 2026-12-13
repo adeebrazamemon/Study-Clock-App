@@ -6817,11 +6817,18 @@ function applyRemoteTimer(d){
     }else if(d.run && d.run.dev === DEVICE){
       // Our own run echoed back.
     }else if(d.timer){
-      if(running) touchTimer();   // a stale pause from elsewhere: keep control
+      if(running){ touchTimer(); pushAfterApply = true; }   // a stale pause from elsewhere: keep control, and say so
       else adoptPaused(d.timer);
     }else if(mirror){
       mirror = null;
     }
+  }else if(rt && rt === lt && !running){
+    // Nothing newer than what we know -- but do we show it? A page that was
+    // reloaded has forgotten whom it was following, and blocks that start or
+    // stop by themselves on the runner carry no new stamp. So if somebody is
+    // running, follow them; and if the one we follow says it stopped, stop.
+    if(run){ if(runRemaining(run) > 0){ removeOverlapSince(runLocal(run, "at")); mirrorRun(run); } }
+    else if(mirror && d.timer && d.writer === mirror.dev) adoptPaused(d.timer);
   }else if(!rt && !lt && d.timer && !running && !mirror){
     adoptPaused(d.timer);   // a doc from before per-field stamps
   }
@@ -6853,6 +6860,11 @@ function mergePayloadWithCloud(p, cloud){
     p.timer = cloud.timer || null;
     p.run = cloud.run || null;
     p.meta.timer = cm.timer;
+  }else if(!p.run && cloud.run && cloud.run.dev !== DEVICE && (cm.timer||0) === (p.meta.timer||0)){
+    // Another device is running and we've done nothing to the timer since:
+    // saving a task or a setting here mustn't tell everyone it stopped.
+    p.run = cloud.run;
+    p.timer = null;
   }
   return p;
 }
@@ -7438,7 +7450,8 @@ function saveLiveTimer(){
       sid: liveSid,        // ...in this service instance
       at: Date.now(),      // when: no more focus time than has really passed since can be credited
       runAt: runAt,
-      segs: runSegs
+      segs: runSegs,
+      mirror: mirror       // whose run this page was following, if any
     }));
   }catch(e){}
 }
@@ -7481,6 +7494,11 @@ function restoreLiveTimer(){
     }else{
       running = false;
       remaining = Math.max(0, (s.pausedRemainingMs||0)/1000);
+      // Following another device: carry on from where it is by now (the cloud
+      // corrects this in a moment if it has stopped meanwhile).
+      if(!mirror && s.mirror && s.mirror.dev && s.mirror.dev !== DEVICE && runRemaining(s.mirror) > 0) mirror = s.mirror;
+      if(mirror){ remaining = runRemaining(mirror); blockCommitted = blockLen - remaining; }
+      else if(s.mirror){ remaining = blockLen = modeSeconds(mode); blockCommitted = 0; }   // (that block is long over: a fresh one)
     }
     lastTick = Date.now();
     // Bank whatever elapsed while the tab was gone/frozen. THIS is the fix
