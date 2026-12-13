@@ -1456,7 +1456,7 @@
     <!-- A quick, no-guessing way to confirm a sideloaded APK actually
          updated -- bump this alongside build.gradle's versionName. -->
     <div class="appinfo">
-      <p class="hint" id="appversion">App version 4.9.0</p>
+      <p class="hint" id="appversion">App version 4.9.1</p>
       <a class="linklike" id="dl-apk"
          href="https://github.com/adeebrazamemon/Study-Clock-App/releases/latest/download/app-debug.apk">Download the Android app (APK)</a>
       <button type="button" class="linklike" id="upd-check" hidden>Check for updates</button>
@@ -5263,19 +5263,85 @@ function streetLife(ctx){
   }
   function maskOut(img, mw, mh, mx0, my0, x0, y0){ if(mask.width < mw || mask.height < mh){ mask.width = Math.max(mask.width, mw); mask.height = Math.max(mask.height, mh); } mg.putImageData(img, 0, 0); sg.globalCompositeOperation = "destination-out"; sg.imageSmoothingEnabled = true; sg.drawImage(mask, 0, 0, mw, mh, mx0*2, my0*2, mw*2, mh*2); sg.globalCompositeOperation = "source-over"; }
 
-  // Where something stands: the dark under it, and its shadow when the sun's on it.
-  function shadow(c, x, z, cx, fy, s, sun, tall, wide){
-    c.fillStyle = "rgba(8,8,12,.34)"; c.beginPath(); c.ellipse(cx, fy, wide*1.75*s, wide*1.75*s*CAMH/z, 0, 0, 7); c.fill();
-    var k = clear*(sun || 0); if(k < .05) return; var dx = tall*.833, dz = tall*2.5, up = floorAt(x, z); if(up > .02 || z + dz > 46) return;
-    c.fillStyle = "rgba(14,14,24," + (.42*k).toFixed(2) + ")"; c.beginPath(); c.moveTo(X(x - wide, z), Y(0, z)); c.lineTo(X(x + wide, z), Y(0, z)); c.lineTo(X(x + dx + wide*.8, z + dz*.86), Y(0, z + dz*.86)); c.lineTo(X(x + dx, z + dz), Y(0, z + dz)); c.lineTo(X(x + dx*.86 - wide*.8, z + dz*.86), Y(0, z + dz*.86)); c.closePath(); c.fill();
+  // Where something stands: the dark under it.
+  function under(c, z, cx, fy, s, wide){ c.fillStyle = "rgba(8,8,12,.34)"; c.beginPath(); c.ellipse(cx, fy, wide*1.75*s, wide*1.75*s*CAMH/z, 0, 0, 7); c.fill(); }
+
+  /* ---- the people's shadows, once the sun is out ---- */
+  // Every bit of the picture behind somebody looks back towards the sun and finds them in the way, or not. So a shadow has their shape and its whole length, lies on the ground, climbs what stands there, stops where the houses' own shadows begin, and is no darker where two of them cross.
+  var SX = .316, SZ = .949, FLAT = 2.635, lit = null, litUp = new Map(), dark = null, GR = null;      // the way the light goes over the ground, and how far for each metre of height
+  function litAt(i, j){ if(i < 0 || j < 0 || i > 319 || j > 219) return 0; var n = j*320 + i; if(lit[n] < 0) lit[n] = A.sunny(i*.2 - 32, .02, j*.2 + 4); return lit[n]; }
+  function sunOn(x, y, z){
+    if(y){ var a = Math.round(x*5), b = Math.round(y*5), c = Math.round(z*5), n = ((a + 400)*64 + b)*512 + c, k = litUp.get(n); if(k === undefined) litUp.set(n, k = A.sunny(a/5 - .09, b/5 + .11, c/5 - .27)); return k; }
+    var u = (x + 32)*5, v = (z - 4)*5, i = Math.floor(u), j = Math.floor(v); u -= i; v -= j; return (litAt(i, j)*(1 - u) + litAt(i + 1, j)*u)*(1 - v) + (litAt(i, j + 1)*(1 - u) + litAt(i + 1, j + 1)*u)*v;
   }
+  // Somebody as the sun sees them: [across, up], in metres.
+  function outline(o){
+    var w = o.w, t = o.t, go = o.go, fu = o.hx*SZ - o.hz*SX, fv = (o.hx*SX + o.hz*SZ)/FLAT, lu = o.hz*SZ + o.hx*SX, lv = (o.hz*SX - o.hx*SZ)/FLAT, rods = [], eggs = [], hip = hipAt(t, go), up = hip - .905, r = Math.PI/180, hold = clamp(o.open*2.5), wd = Math.hypot, i;
+    function q(f, l, y){ return [f*fu + l*lu, y + f*fv + l*lv]; }
+    function rod(a, b, ra, rb){ var dx = b[0] - a[0], dy = b[1] - a[1]; rods.push(a[0], a[1], dx, dy, 1/(dx*dx + dy*dy + 1e-6), ra, rb - ra); }
+    function egg(c, rx, ry, top){ eggs.push(c[0], c[1], rx, ry, top || ry); }
+    var hem = w.hem + up*.6, Y = [1.475, 1.415, 1.25, 1.03, .90, hem], FW = [.060, .165, .212, .168, .192, .225], SD = [.062, .100, .135, .118, .140, .155], LF = [.050, .040, .034, .018, .008, 0], lo = 9, hi = -9, coat = [];
+    [0, 1].forEach(function(n){ var l = n ? -.08 : .08, g = legAt(t + n*.5, go, n, hip), k = q(g.k[0], l, g.k[1]), a = q(g.a[0], l, g.a[1]), x = Math.tan(g.h)*Math.min(.4, hip - hem)*fu + l*lu; rod(q(0, l, hip), k, .092, .066); rod(k, a, .066, .046); rod(q(g.e[0], l, g.e[1] + .01), q(g.o[0], l, g.o[1] + .008), .046, .034); lo = Math.min(lo, x - .105); hi = Math.max(hi, x + .105); });
+    for(i = 0; i < 6; i++){ var hw = wd(FW[i]*lu, SD[i]*fu), c = LF[i]*fu; coat.push(Y[i] + (i < 5 ? up : 0), i === 5 ? Math.min(c - hw, lo) : c - hw, i === 5 ? Math.max(c + hw, hi) : c + hw); }
+    [1, 0].forEach(function(right){
+      var l = right ? .19 : -.19, sw = (2 - 17*Math.cos(2*Math.PI*(right ? t : t + .5) - .25))*go, el = 12 + 7*go + Math.max(0, sw)*.6, li = l + (right ? .025 : -.025), lh = li; if(right && hold > 0){ sw += (-2 - sw)*hold; el += (124 - el)*hold; lh += (.085 - lh)*hold; }
+      var ef = .02 + .29*Math.sin(sw*r), ey = 1.365 - .29*Math.cos(sw*r) + up, hf = ef + .25*Math.sin((sw + el)*r), hy = ey - .25*Math.cos((sw + el)*r), e = q(ef, li, ey), h = q(hf, lh, hy);
+      rod(q(.02, l*.92, 1.365 + up), e, .066, .055); rod(e, h, .055, .044);
+      if(!right && w.bag) rod(q(hf - .09, lh, hy - .18), q(hf + .09, lh, hy - .18), .10, .10); if(right && o.open <= .5 && !w.nobrolly) rod(h, q(hf + .05, lh, hy - .70), .034, .010);
+      if(right && o.open > .5) rod(h, q(.075, .02, 2.12 + up), .012, .012);
+    });
+    rod(q(.03, 0, 1.40 + up), q(.045, 0, 1.56 + up), .055, .055); egg(q(.045, 0, 1.612 + up), w.hood ? .125 : .105, w.hood ? .142 : .120); if(w.long && !w.hood) egg(q(0, 0, 1.53 + up), .105, .150);
+    if(w.hat === 1){ egg(q(.052, 0, 1.672 + up), .168, .066); rod(q(.052, 0, 1.69 + up), q(.052, 0, 1.73 + up), .092, .080); } else if(w.hat === 2){ rod(q(.052, 0, 1.64 + up), q(.052, 0, 1.68 + up), .107, .085); egg(q(.052, 0, 1.775 + up), .032, .032); }
+    if(o.open > .5){ var b = Math.min(1, (o.open - .5)*2), hb = (.16 + .46*b)*(w.wideb || 1); egg(q(.075, .02, 1.87 + up), hb, hb/FLAT, .20 + .20*b); }
+    if(w.dog){ rod(q(.76, 0, .33), q(1.10, 0, .35), .10, .115); rod(q(1.12, 0, .40), q(1.20, 0, .52), .07, .075); rod(q(1.20, 0, .52), q(1.34, 0, .49), .065, .035); [.74, 1.10].forEach(function(f, n){ [0, 1].forEach(function(m){ var s = go*.10*Math.sin(t*9.5 + (n + m)*Math.PI); rod(q(f, m ? .05 : -.05, .30), q(f + s, m ? .05 : -.05, .02), .035, .022); }); }); }
+    return {rods:rods, eggs:eggs, coat:coat};
+  }
+  function shade(o){
+    // (and it goes with them when they walk out of the picture)
+    var ex = X(o.x, o.z), k = .46*clear*(o.in === undefined ? 1 : o.in)*smooth(-.9, .15, Math.min(ex - ctx.view.x0, ctx.view.x1 - ex)*o.z/F); if(k < .02 || o.z > 46.5) return;
+    var m = o.w.small || 1, H = (o.open > .5 ? 2.36 : 1.90)*m, half = (o.w.dog ? 1.5 : o.open > .5 ? .78 : .55)*m, far = H*FLAT + .2, up = floorAt(o.x, o.z), x0 = 1600, x1 = 0, y0 = 900, y1 = 0, i, n, x, y;
+    [[-.4, -1, 0], [-.4, 1, 0], [far, -1, 0], [far, 1, 0], [.2, -1, H], [.2, 1, H]].forEach(function(c){ var z = Math.max(3, o.z + c[0]*SZ - c[1]*half*SX), x = X(o.x + c[0]*SX + c[1]*half*SZ, z), y = Y(up + c[2], z); if(x < x0) x0 = x; if(x > x1) x1 = x; if(y < y0) y0 = y; if(y > y1) y1 = y; });
+    // (close by every other point will do: the edges are soft)
+    var q = coarse || o.z < 19 ? 2 : 1; x0 = Math.max(0, Math.floor(x0/2)*2); x1 = Math.min(1600, Math.ceil(x1/2)*2); y0 = Math.max(0, Math.floor(y0/2)*2); y1 = Math.min(900, Math.ceil(y1/2)*2); var w = (x1 - x0)/q, h = (y1 - y0)/q; if(w < 2 || h < 2) return;
+    if(!lit){ lit = new Int8Array(320*220); lit.fill(-1); dark = new Uint8Array(1600*900); }
+    var S = outline(o), E = S.eggs, Q = S.coat, img = mg.createImageData(w, h), D = img.data, any = false, B = [], TINY = .12;
+    // what there is of them at each height, a hand's breadth at a time
+    for(n = 0; n < 26; n++){ var lo = n*.1 - .1 - TINY, hi = n*.1 + TINY, l = []; for(i = 0; i < S.rods.length; i += 7){ var r0 = S.rods.slice(i, i + 7), a0 = r0[1], a1 = r0[1] + r0[3], rr = Math.max(r0[5], r0[5] + r0[6]); if(Math.max(a0, a1) + rr > lo && Math.min(a0, a1) - rr < hi) l = l.concat(r0); } B.push(l); }
+    // how much of the sun somebody standing there would lose to them
+    function lost(px, py, pz, a, u){
+      var v = (py - up + a/FLAT)/m, d = 9, e, n; u /= m; if(v < -.1 || v >= 2.5) return 0;
+      if(v < Q[0] && v > Q[15]){ for(n = 3; Q[n] > v; n += 3); e = (v - Q[n])/(Q[n - 3] - Q[n]); d = Math.max(Q[n + 1] + (Q[n - 2] - Q[n + 1])*e - u, u - Q[n + 2] - (Q[n - 1] - Q[n + 2])*e); }
+      var R1 = B[Math.floor((v + .1)*10)]; if(d > -.05) for(n = 0; n < R1.length; n += 7){ var dx = R1[n + 2], dy = R1[n + 3], bx = u - R1[n], by = v - R1[n + 1], t = (bx*dx + by*dy)*R1[n + 4]; t = t < 0 ? 0 : t > 1 ? 1 : t; bx -= t*dx; by -= t*dy; e = Math.sqrt(bx*bx + by*by) - R1[n + 5] - t*R1[n + 6]; if(e < d) d = e; }
+      if(v > 1.3) for(n = 0; n < E.length; n += 5){ var cx = (u - E[n])/E[n + 2], cd = v - E[n + 1], cy = cd/(cd > 0 ? E[n + 4] : E[n + 3]); e = (Math.sqrt(cx*cx + cy*cy) - 1)*Math.min(E[n + 2], E[n + 3]); if(e < d) d = e; }
+      var c = .5 - d*m/(Math.max(.016, q*pz/F) + .011*(a > 0 ? a : 0)); return c <= 0 ? 0 : (c < 1 ? c : 1)*sunOn(px, py, pz);
+    }
+    function flat(sx, sy){ var z = F*CAMH/(sy - HOR), x = (sx - 800)/F*z, rx = x - o.x, rz = z - o.z, a = rx*SX + rz*SZ, u = rx*SZ - rz*SX; return a < -.4 || a > far || u < -half || u > half ? 0 : lost(x, 0, z, a, u); }
+    function high(sx, sy, z){ var x = (sx - 800)/F*z, y = CAMH - (sy - HOR)/F*z, rx = x - o.x, rz = z - o.z, a = rx*SX + rz*SZ, u = rx*SZ - rz*SX; return a < .2 || a > far || u < -half || u > half || y < .01 ? 0 : lost(x, y, z, a, u); }
+    for(y = 0; y < h; y++){
+      var sy = y0 + (y + .5)*q, zg = sy > HOR + 1 ? F*CAMH/(sy - HOR) : 999, rows = Math.max(1, Math.min(4, Math.ceil(zg*zg*q/(F*CAMH*FLAT*.045)))), fy = (sy - 1)/2, iy = Math.max(0, Math.min(MH - 2, Math.floor(fy))), wy = clamp(fy - iy);
+      // the stretch of this line where the ground could be in their shadow: across is (x - o.x)*SZ - (z - o.z)*SX
+      var off = (zg - o.z)*SX, g0 = 800 + F*(o.x + (off - half)/SZ)/zg, g1 = 800 + F*(o.x + (off + half)/SZ)/zg, none = (zg - o.z)*SZ - Math.abs(off) - half > far;
+      for(x = 0; x < w; x++){
+        var sx = x0 + (x + .5)*q, fx = (sx - 1)/2, ix = Math.max(0, Math.min(MW - 2, Math.floor(fx))), n = iy*MW + ix, c = 0, gr = !none && sx > g0 - 2 && sx < g1 + 2;
+        if(GR[n] && GR[n + 1] && GR[n + MW] && GR[n + MW + 1]){ if(!gr) continue; for(i = 0; i < rows; i++) c += flat(sx, sy + ((i + .5)/rows - .5)*q); c /= rows; }
+        else{ var wx = clamp(fx - ix), l1 = gr ? flat(sx, sy) : 0, j = Z[n], z1 = Math.abs(Z[n + 1] - j) + Math.abs(Z[n + MW] - j) + Math.abs(Z[n + MW + 1] - j); if(z1 < .3 && !(GR[n] + GR[n + 1] + GR[n + MW] + GR[n + MW + 1])) c = high(sx, sy, j); else for(i = 0; i < 4; i++){ var ww = (i & 1 ? wx : 1 - wx)*(i & 2 ? wy : 1 - wy); j = n + (i & 1) + (i & 2 ? MW : 0); if(ww > .01) c += ww*(GR[j] ? l1 : high(sx, sy, Z[j])); } }
+        if(c < .01) continue;
+        // (only as much as another one hasn't taken already)
+        var all = Math.round(c*k*255), at = (y0 + y*q)*1600 + x0 + x*q, had = dark[at]; if(all <= had) continue; dark[at] = all; if(q > 1) dark[at + 1] = dark[at + 1600] = dark[at + 1601] = all; n = (y*w + x)*4; D[n] = D[n + 1] = 14; D[n + 2] = 24; D[n + 3] = Math.round(255*(1 - (255 - all)/(255 - had))); any = true;
+      }
+    }
+    if(any){ if(mask.width < w || mask.height < h){ mask.width = Math.max(mask.width, w); mask.height = Math.max(mask.height, h); }
+      mg.putImageData(img, 0, 0); g.setTransform(1, 0, 0, 1, 0, 0); g.imageSmoothingEnabled = true; g.drawImage(mask, 0, 0, w, h, x0*K, y0*K, w*q*K, h*q*K); }
+    return any && [x0, y0, x1, y1];
+  }
+  function shades(){ people.map(shade).forEach(function(b){ if(b) for(var y = b[1]; y < b[3]; y++) dark.fill(0, y*1600 + b[0], y*1600 + b[2]); }); }
   /* ---- people ---- */
-  // Where they go, in metres: over the crossing, across the tracks, along the library, up and down the pavements, and off. on: the narrow stretches they use, and which way, so nobody meets head-on there; D is the library's doorway.
+  // Where they go, in metres: over the crossing, across the tracks, along the library, up and down the pavements, and off, far enough for their shadows to be gone too. on: the narrow stretches they use, and which way, so nobody meets head-on there; D is the library's doorway.
   var IN1 = [[0, 42.5], [0, 47.2], [2.5, 48.3]], IN2 = [[0, 42.5], [0, 47.2], [-2.5, 48.3]], OUT1 = [[2.5, 48.3], [0, 47.2], [0, 42.5]], OUT2 = [[-2.5, 48.3], [0, 47.2], [0, 42.5]];
-  var WEST = [[-9, 41.65], [-11.5, 41.6], [-12.9, 40.6], [-14.5, 40.3], [-26, 40.3]], EAST = [[9, 41.65], [11.5, 41.6], [12.9, 40.6], [14.5, 40.3], [26, 40.3]], UPL = [[-11.6, 8.8], [-11.7, 19], [-12.7, 22.5], [-12.7, 27]], DOWNR = [[10.45, 27], [10.45, 19], [10.6, 16], [10.6, 8.8]];
+  var WEST = [[-9, 41.65], [-11.5, 41.6], [-12.9, 40.6], [-14.5, 40.3], [-26, 40.3]], EAST = [[9, 41.65], [11.5, 41.6], [12.9, 40.6], [14.5, 40.3], [26, 40.3]], UPL = [[-11.6, 6.2], [-11.7, 19], [-12.7, 22.5], [-12.7, 27]], DOWNR = [[10.45, 27], [10.45, 19], [10.6, 16], [10.6, 7.4]];
   function rev(a){ return a.slice().reverse(); }
   var ZEB = [[-11, 28.5], [-9.4, 28.35], [-7, 28.8], [7, 28.8], [9.5, 28.22]], ZEBL = [[9.5, 28.22], [7, 27.8], [-7, 27.8], [-9.4, 28.35], [-11, 28.5]];      // over the crossing, to the right and to the left
-  var FROMW = [[-26, 40.3], [-14.5, 40.3], [-12.9, 40.2]], FROME = [[26, 40.3], [14.5, 40.3], [12.9, 40.2]], DOWNL = [[-13.4, 27], [-13.4, 22.5], [-12.5, 19], [-12.4, 8.8]], TOR = [[12, 29.1], [26, 29.2]], TOL = [[-13.8, 29.9], [-26, 30]];
+  var FROMW = [[-26, 40.3], [-14.5, 40.3], [-12.9, 40.2]], FROME = [[26, 40.3], [14.5, 40.3], [12.9, 40.2]], DOWNL = [[-13.4, 27], [-13.4, 22.5], [-12.5, 19], [-12.4, 6.2]], TOR = [[12, 29.1], [26, 29.2]], TOL = [[-13.8, 29.9], [-26, 30]];
   var FRONTR = [[-11.9, 40.9], [-11, 41.75], [-8.5, 41.6], [9, 41.65], [11.5, 41.6], [12.9, 40.6], [14.5, 40.3], [26, 40.3]], FRONTL = [[11.9, 40.8], [10.8, 41.9], [9.5, 42.05], [-11.5, 42.05], [-12.9, 40.6], [-14.5, 40.3], [-26, 40.3]];
   // n: how often. Most of them cross the street and walk on out of sight.
   var WAYS = [
@@ -5369,7 +5435,7 @@ function streetLife(ctx){
     var x = o.x, z = o.z, w = o.w, m = Math.hypot(x, z), s = F/z*(w.small || 1), fr = (o.hx*z - o.hz*x)/m, fc = -(o.hx*x + o.hz*z)/m, tilt = CAMH/z*.9, up = floorAt(x, z), cx = X(x, z), fy = Y(up, z), h = 2.42*s, dog = w.dog;
     var C = paints(z, byLamp(x, z)*.8, o.sun === undefined ? o.sun = sunAt(x, z) : o.sun), wide = dog ? 1.5 : .85; if(cx < -h || cx > 1600 + h || fy - h > 900) return;
     place(cx - wide*s, fy - h, cx + wide*s, up > .02 ? fy + 4 : fy + h*.92, fy + (up > .02 ? 3 : 0), z, function(c, flip){
-      if(!flip) shadow(c, x, z, cx, fy, s, o.sun, 1.62, .17);
+      if(!flip) under(c, z, cx, fy, s, .17);
       c.save(); c.translate(cx, fy); c.scale(s, flip ? s : -s); var tl = flip ? -tilt : tilt;
       function hound(){ var dx = .95*fr, dy = -.95*fc*tl; c.strokeStyle = C([.12, .05, .04], 1); c.lineWidth = .014; c.beginPath(); c.moveTo(.1*fr - .19*fc*-1, .84); c.quadraticCurveTo(dx*.6, .42 + dy*.6, dx + .15*fr, .42 + dy); c.stroke(); c.save(); c.translate(dx, dy); c.scale((fr < 0 ? -1 : 1)*Math.max(.42, Math.abs(fr)), 1); drawDog(c, o.go > .1 ? o.t*9.5 : 0, C, w.dog); c.restore(); }
       if(dog && fc < 0) hound(); drawWalker(c, w, o.t, o.go, fr, fc, tl, o.open, C); if(dog && fc >= 0) hound(); c.restore();
@@ -5449,6 +5515,7 @@ function streetLife(ctx){
   function draw(){
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.clearRect(0, 0, cv.width, cv.height);
     if(!Z) return;
+    if(clear > .05) shades();
     if(rain > .06 && ctx.motion) showRain();
     var l = people.map(function(o){ return [o.z, walker, o]; }); if(tram) l.push([tram.z, showTram, tram]); if(birds) birds.forEach(function(b){ l.push([b.z, pigeon, b]); });
     l.sort(function(a, b){ return b[0] - a[0]; }).forEach(function(q){ q[1](q[2]); });
@@ -5466,8 +5533,8 @@ function streetLife(ctx){
     knows:function(){ return !!Z; },
     // How far off everything is, from its picture.
     read:function(pic){
-      var c = document.createElement("canvas"); c.width = MW; c.height = MH; var cx = c.getContext("2d", {willReadFrequently:true}); cx.imageSmoothingEnabled = false; cx.drawImage(pic, 0, 0, MW, MH); var D = cx.getImageData(0, 0, MW, MH).data; Z = new Float32Array(MW*MH); ST = new Uint8Array(MW*MH);
-      for(var i = 0; i < MW*MH; i++){ Z[i] = (D[i*4]*256 + D[i*4 + 1])/200; ST[i] = D[i*4 + 2] > 127 ? Math.max(1, (D[i*4 + 2] - 128)*2) : 0; }
+      var c = document.createElement("canvas"); c.width = MW; c.height = MH; var cx = c.getContext("2d", {willReadFrequently:true}); cx.imageSmoothingEnabled = false; cx.drawImage(pic, 0, 0, MW, MH); var D = cx.getImageData(0, 0, MW, MH).data; Z = new Float32Array(MW*MH); ST = new Uint8Array(MW*MH); GR = new Uint8Array(MW*MH);
+      for(var i = 0; i < MW*MH; i++){ Z[i] = (D[i*4]*256 + D[i*4 + 1])/200; ST[i] = D[i*4 + 2] > 127 ? Math.max(1, (D[i*4 + 2] - 128)*2) : 0; GR[i] = Math.abs(CAMH - (2*Math.floor(i/MW) + 1 - HOR)/F*Z[i]) < .07 ? 1 : 0; }
       // (the library's doors stand open: there's a hall behind them to walk into)
       var dx0 = Math.round((800 - F*1.10/46)/2), dx1 = Math.round((800 + F*1.10/46)/2), dy0 = Math.round((HOR - F*(3.14 - CAMH)/46)/2), dy1 = Math.round((HOR + F*(CAMH - .80)/46)/2); for(var yy = dy0; yy <= dy1; yy++) for(var xx = dx0; xx <= dx1; xx++) if(Z[yy*MW + xx] > 45.95 && Z[yy*MW + xx] < 47.5) Z[yy*MW + xx] = 60;
       // somebody's already about when you look
