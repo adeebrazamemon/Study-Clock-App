@@ -378,7 +378,18 @@ public class MainActivity extends AppCompatActivity {
         @JavascriptInterface
         public String readSound(String name) {
             if (name == null || !name.matches("[a-z0-9-]{1,40}\\.mp3")) return "";
-            try (java.io.InputStream in = getAssets().open("sounds/" + name)) {
+            return readAsset("sounds/" + name);
+        }
+
+        /** The same for a scene's painted pictures (assets/scenes/NAME.webp). */
+        @JavascriptInterface
+        public String readScene(String name) {
+            if (name == null || !name.matches("[a-z0-9-]{1,40}\\.webp")) return "";
+            return readAsset("scenes/" + name);
+        }
+
+        private String readAsset(String path) {
+            try (java.io.InputStream in = getAssets().open(path)) {
                 java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
                 byte[] buf = new byte[65536];
                 int n;

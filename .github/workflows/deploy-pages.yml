@@ -1,7 +1,8 @@
 name: Deploy web app to GitHub Pages
 
 # Publishes app/src/main/assets/index.html as-is (plus vendor/, the bundled
-# Firebase scripts it loads, and sounds/, its ambient recordings) -- the same files the Android
+# Firebase scripts it loads, and sounds/, its ambient recordings,
+# and scenes/, its painted pictures) -- the same files the Android
 # WebView loads. There is no separate copy to keep in sync: this workflow is
 # the only thing that ever puts it on the web.
 
@@ -12,6 +13,7 @@ on:
       - "app/src/main/assets/index.html"
       - "app/src/main/assets/vendor/**"
       - "app/src/main/assets/sounds/**"
+      - "app/src/main/assets/scenes/**"
   workflow_dispatch:
 
 permissions:
@@ -41,6 +43,8 @@ jobs:
           cp -r app/src/main/assets/vendor _site/vendor
           # The ambient recordings (sources in sounds/CREDITS.txt).
           cp -r app/src/main/assets/sounds _site/sounds
+          # The painted pictures of the scenes that ship ready-made.
+          cp -r app/src/main/assets/scenes _site/scenes
 
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
