@@ -5203,7 +5203,7 @@ function lib(W, s, u, v){
   if(v > 8.45 && v < 8.72){ MT = 2; return .17; } if(v >= 8.72){ MT = 1; return .04; }
   var r = v < sp ? a2 : Math.sqrt(a2*a2 + (v - sp)*(v - sp));
   if(v > y0 && r < hw){
-    if(!cx && v < 3.3){ MT = 13; var dx = a2 % .74; return v > 3.14 ? -.16 : a2 < .02 ? -.34 : dx > .12 && dx < .62 && (v > 1.1 && v < 1.9 || v > 2.05 && v < 3.0) ? -.31 : -.28; }
+    if(!cx && v < 3.3){ MT = 13; if(v > 3.14) return -.16; if(a2 > 1.10){ var dl = (a2 - 1.10)/.35; return -.50 + .28*dl - (dl > .2 && dl < .8 && (v > 1.1 && v < 1.9 || v > 2.05 && v < 3.0) ? .03 : 0); } MT = 14; return -.52; }
     if(r > hw - .09 || v < y0 + .10){ MT = 4; return -.26; } var bar = v < sp ? Math.abs(a2 - .42) < .028 || Math.abs(((v - y0)/.88) % 1 - .5) < .030 : Math.abs(r - .52) < .03 || r > .52 && Math.abs(((Math.atan2(a2, v - sp)/.5236 + .5) % 1) - .5)*.5236*r < .028; if(Math.abs(v - sp) < .06) bar = true; if(bar){ MT = 4; return -.27; } MT = 12; return -.34; }
   if(v > y0 - .18 && r < hw + .30){ MT = 2; return v < y0 ? .24 : a2 < .17 && v > sp + hw ? .26 : .12; }
   if(v > y0 && a2 < .20 && v > sp + hw && v < sp + hw + .62){ MT = 2; return .26; }
@@ -5394,6 +5394,9 @@ function make(){
   var E = 13.9; block([[-1.95, 47.3], [1.95, 47.3], [1.95, 51], [-1.95, 51]], E, E + 4.1, {mat:"tower", w:3.9, h:4.1}); block([[-2.25, 47.0], [2.25, 47.0], [2.25, 51.3], [-2.25, 51.3]], E + 4.1, E + 4.42, {mat:"stone"}); CLOCK.y = E + 2.12; CLOCK.z = 47.3;
   post(0, 49.15, E + 4.4, [[0, 1.72], [.22, 1.72], [.26, 1.50], [1.5, 1.46], [1.54, 1.68], [1.70, 1.68]], "drum"); post(0, 49.15, E + 6.1, [[0, 1.55], [.35, 1.52], [.80, 1.36], [1.25, 1.06], [1.62, .66], [1.85, .34], [1.95, .22], [2.35, .20], [2.40, .28], [2.5, .28], [2.7, .12], [3.5, .035], [4.3, .0]], "dome");
   [-1, 1].forEach(function(q){ block([[Math.min(q*9.1, q*15.2), 44.5], [Math.max(q*9.1, q*15.2), 44.5], [Math.max(q*9.1, q*15.2), 45.3], [Math.min(q*9.1, q*15.2), 45.3]], -30, .78, {mat:"hedge", low:1}); [2.75, 5.35].forEach(function(x){ post(q*x, 44.95, 6.75, [[0, .02], [.10, .10], [.52, .17]], "lantern"); post(q*x, 44.95, 7.27, [[0, .20], [.10, .12], [.20, .02], [1.1, .015], [1.12, 0]], "iron"); LIGHTS2.push([q*x, 6.8, 44.9, 9, 5.9, 2.8, 0, 0]); }); [9.7, 13.3].forEach(function(x){ LIGHTS2.push([q*x, .55, 44.1, 11, 7.4, 3.7, 0, 1]); }); [2.2, 6.2].forEach(function(x){ LIGHTS2.push([q*x, 10.4, 40.4, 6.5, 4.4, 2.2, 0, 1]); }); });
+  LIGHTS2.push([0, 2.3, 45.75, 7.5, 5.0, 2.5, 0, -1]);
+  // where the tram stops
+  post(-4.55, 40.5, 0, [[0, .13], [.05, .13], [.09, .045], [2.42, .040], [2.44, .0]], "iron"); block([[-4.85, 40.46], [-4.25, 40.46], [-4.25, 40.54], [-4.85, 40.54]], 2.40, 2.84, {mat:"stop", low:1, w:.6, h:.44});
   // the row goes on to the left
   var sL2 = style({n:3, G:4.2, fh:3.1, bw:2.6, hue:[.43, .50, .45], trim:[.64, .61, .54], bal:[1], box:1, shut:[.55, .55, .50], seed:41, shops:[{a:23.9, b:29.7, name:"", col:[.14, .055, .05], kind:4, awn:1.1, str:[[.60, .20, .12], [.66, .24, .15]]}, {a:17, b:23, name:"", col:[.08, .10, .16], kind:3}]});
   block([[-46, 42], [-15.5, 42], [-15.5, 70], [-46, 70]], -30, sL2.E, {walls:[sL2], mat:"gable", hue:[.50, .53, .46]}); roof([[-46, 42.3], [-15.8, 42.3], [-15.8, 70], [-46, 70]], sL2.E, 2.8, .45); for(i = 0; i < 5; i++) dormer(sL2.w, 30.5 - 2.35 - i*2.6, sL2.E + .15, 1.15, 1.6, 2); chimney(-17.4, 44, sL2.E, sL2.E + 4.3, 2.2, 4); SMOKES.push([-17.1, sL2.E + 4.9, 44]); chimney(-24.6, 44, sL2.E, sL2.E + 4.3, 2.2, 3);
@@ -5468,14 +5471,15 @@ function tint(h, s, l){ var a = Math.cos(h*TAU), b = Math.cos((h - .333)*TAU), c
 // What's seen through a window: a room with a lamp or two, shelves, people.
 function room(kind, seed, u, v, du, dv, dn, a, b, y0, y1, dep, pw){
   var tb = dep/-dn, tl = du > 1e-6 ? (b - u)/du : du < -1e-6 ? (a - u)/du : 1e9, tv = dv > 1e-6 ? (y1 - v)/dv : dv < -1e-6 ? (y0 - v)/dv : 1e9, t = Math.min(tb, tl, tv), U = u + du*t, Y = v + dv*t, D = -dn*t, f = sm(.09, .03, pw), c, r, i;
-  var gap = kind === 7 ? 2.4 : 1.7, n = Math.max(1, Math.round((b - a)/gap)), step = (b - a)/n, lu = a + (Math.floor(cl((U - a)/(b - a) - 1e-4)*n) + .5)*step, ly = y1 - (kind === 7 ? 2.0 : .75), ld = kind === 7 ? 2.2 : 1.4, dist = (U - lu)*(U - lu) + (Y - ly)*(Y - ly) + (D - ld)*(D - ld), L = .30 + 1.25/(1 + .55*dist);
-  if(t === tv){ if(dv > 0) c = [.80, .70, .54]; else { c = [.34, .22, .13]; c = [c[0]*(.8 + .3*r2(Math.floor(U/.14), 1, seed)), c[1]*(.8 + .3*r2(Math.floor(U/.14), 1, seed)), c[2]*.9]; } }
-  else if(t === tl){ c = [.62, .46, .30]; if(kind < 4 || kind === 7){ var sq = ((Y - y0)/.40) % 1; c = sq > .9 ? [.44, .28, .15] : kind === 2 ? [.16 + .2*perlin(D*7, Y*7, 707), .30 + .3*perlin(D*7, Y*7, 707), .11] : kind === 1 && sq < .42 ? [.74, .44, .18] : [.36, .23, .13]; } }
+  var hall = kind === 8, gap = kind === 7 ? 2.4 : hall ? 4.4 : 1.7, n = Math.max(1, Math.round((b - a)/gap)), step = (b - a)/n, lu = a + (Math.floor(cl((U - a)/(b - a) - 1e-4)*n) + .5)*step, ly = hall ? 3.5 : y1 - (kind === 7 ? 2.0 : .75), ld = hall ? 4.5 : kind === 7 ? 2.2 : 1.4, dist = (U - lu)*(U - lu) + (Y - ly)*(Y - ly) + (D - ld)*(D - ld), L = .30 + 1.25/(1 + .55*dist);
+  if(t === tv){ if(dv > 0) c = [.80, .70, .54]; else { c = [.34, .22, .13]; c = [c[0]*(.8 + .3*r2(Math.floor(U/.14), 1, seed)), c[1]*(.8 + .3*r2(Math.floor(U/.14), 1, seed)), c[2]*.9]; if(hall){ c = (Math.floor(U/.55 + 40) + Math.floor(D/.55)) & 1 ? [.50, .44, .34] : [.20, .15, .11]; if(Math.abs(U) < .62) c = Math.abs(U) > .54 ? [.56, .40, .15] : [.42, .07, .06]; } } }
+  else if(t === tl){ c = [.62, .46, .30]; if(kind < 4 || kind >= 7){ var sq = ((Y - y0)/.40) % 1; c = sq > .9 ? [.44, .28, .15] : kind === 2 ? [.16 + .2*perlin(D*7, Y*7, 707), .30 + .3*perlin(D*7, Y*7, 707), .11] : kind === 1 && sq < .42 ? [.74, .44, .18] : [.36, .23, .13]; } }
   else{    // the back wall
     var sh = .40, si = Math.floor((Y - y0)/sh), sy = (Y - y0)/sh - si, bd = .10; c = [.36, .22, .12];
-    if(kind === 7){ sh = .44; si = Math.floor((Y - y0)/sh); sy = (Y - y0)/sh - si; f = sm(.12, .04, pw); }
-    if(kind === 7 && Math.abs(Y - 4.75) < .40){ c = Y > 5.05 || Y < 4.45 ? [.50, .33, .16] : ((U/.16) % 1 + 1) % 1 < .42 ? [.40, .25, .12] : [.10, .065, .04]; }
-    else if(kind === 0 || kind === 7){ var bw = (kind === 7 ? .085 : .05) + .02*r2(si, 3, seed), q = Math.floor(U/bw), hgt = .60 + .32*r2(q, si, seed + 1), h = r2(q, si, seed + 2), cc = kind === 7 ? [[.40, .12, .08], [.12, .20, .13], [.42, .27, .12], [.11, .14, .22], [.50, .42, .28], [.28, .12, .09]][(h*6) | 0].map(function(v5){ return v5*(.75 + .6*r2(q, si, seed + 3)); }) : tint(h, .55, .22 + .20*r2(q, si, seed + 3)); if(sy < hgt) c = [cc[0]*f + .28*(1 - f), cc[1]*f + .18*(1 - f), cc[2]*f + .12*(1 - f)]; else c = [.08, .05, .03]; if(sy > .93) c = [.42, .27, .14]; if(((U/(kind === 7 ? 1.55 : 1.1)) % 1 + 1) % 1 < (kind === 7 ? .09 : .05)) c = [.42, .27, .14]; }
+    if(kind >= 7){ sh = .44; si = Math.floor((Y - y0)/sh); sy = (Y - y0)/sh - si; f = sm(.12, .04, pw); }
+    if(kind >= 7 && Math.abs(Y - 4.75) < .40){ c = Y > 5.05 || Y < 4.45 ? [.50, .33, .16] : ((U/.16) % 1 + 1) % 1 < .42 ? [.40, .25, .12] : [.10, .065, .04]; }
+    else if(hall && Math.abs(U) < 1.0 && Y < 3.35){ c = Math.abs(U) > .86 || Y > 3.2 ? [.46, .30, .15] : [.62, .46, .26]; if(Y < 1.9 && Math.abs(U) < .62) c = Y > 1.78 ? [.46, .28, .13] : [.28, .15, .075]; if(Y > 1.82 && Y < 2.05 && Math.abs(U - .34) < .12) c = [.30, 1.0, .34]; }
+    else if(kind === 0 || kind >= 7){ var bw = (kind >= 7 ? .085 : .05) + .02*r2(si, 3, seed), q = Math.floor(U/bw), hgt = .60 + .32*r2(q, si, seed + 1), h = r2(q, si, seed + 2), cc = kind >= 7 ? [[.40, .12, .08], [.12, .20, .13], [.42, .27, .12], [.11, .14, .22], [.50, .42, .28], [.28, .12, .09]][(h*6) | 0].map(function(v5){ return v5*(.75 + .6*r2(q, si, seed + 3)); }) : tint(h, .55, .22 + .20*r2(q, si, seed + 3)); if(sy < hgt) c = [cc[0]*f + .28*(1 - f), cc[1]*f + .18*(1 - f), cc[2]*f + .12*(1 - f)]; else c = [.08, .05, .03]; if(sy > .93) c = [.42, .27, .14]; if(((U/(kind === 7 ? 1.55 : 1.1)) % 1 + 1) % 1 < (kind === 7 ? .09 : .05)) c = [.42, .27, .14]; }
     else if(kind === 1){ var q1 = Math.floor(U/.26), ex = (U/.26 - q1 - .5), rr = ex*ex*4 + (sy - .25)*(sy - .25)*9; c = sy > .90 ? [.50, .34, .18] : [.48, .32, .18]; if(rr < 1 && r2(q1, si, seed) < .86){ var g = 1 - .5*rr; c = [.74*g, .42*g, .15*g]; } }
     else if(kind === 2){ var nn = perlin(U*5, Y*5 + seed, 701) + .5*perlin(U*13, Y*13, 702); c = [.14 + .10*nn, .26 + .22*nn, .10 + .06*nn]; var wc = .21, fi2 = Math.floor(U/wc), fj = Math.floor(Y/wc), hc = r2(fi2, fj, seed), fx2 = U - (fi2 + .5 + (hc - .5)*.5)*wc, fy2 = Y - (fj + .5 + (r2(fj, fi2, seed) - .5)*.5)*wc, fr3 = Math.hypot(fx2, fy2), fs4 = r2(fi2 >> 2, fj >> 1, seed + 4); if(hc < .62 && fr3 < .062*(1 + .14*Math.cos(Math.atan2(fy2, fx2)*5))){ var dk3 = .7 + fr3*5; c = fs4 < .3 ? [.80*dk3, .20*dk3, .26*dk3] : fs4 < .55 ? [.86*dk3, .60*dk3, .16*dk3] : fs4 < .8 ? [.84*dk3, .70*dk3, .72*dk3] : [.56*dk3, .30*dk3, .66*dk3]; } }
     else if(kind === 6){ var h6 = r2(seed, 3, 91); c = [[.66, .50, .34], [.56, .46, .36], [.62, .40, .30], [.50, .48, .36]][(h6*4) | 0]; var pu = U + .45 - h6*.5, pv = Y - 1.55; if(Math.abs(pu) < .30 && Math.abs(pv) < .24) c = Math.abs(pu) > .25 || Math.abs(pv) > .19 ? [.30, .18, .09] : pv < -.02 + .06*Math.sin(pu*9) ? [.26, .30, .22] : [.62, .58, .48]; }
@@ -5491,7 +5495,7 @@ function room(kind, seed, u, v, du, dv, dn, a, b, y0, y1, dep, pw){
   // readers at the long tables, under green lamps
   if(kind === 7){ var t5 = 1.5/-dn; if(t5 < t){ var U5 = u + du*t5, Y5 = v + dv*t5, k5 = Math.floor((U5 - a)/.95), q6 = r2(k5, 5, seed), cx5 = a + (k5 + .5)*.95, d5x = U5 - cx5; if(k5 % 2 === 0){ var sh5 = Math.max(Math.abs(d5x) - .17 - .35*cl((2.42 - Y5)/.15), Math.abs(Y5 - 2.36) - .07); if(sh5 < .01) mixE(.42, 1.15, .42, .95); if(Y5 > 1.95 && Y5 < 2.30 && Math.abs(d5x) < .03) mixE(.5, .36, .14, 1); if(Y5 < 2.3 && Y5 > 1.92 && Math.abs(d5x) < .5) mixE(E0*1.7 + .25, E1*1.6 + .18, E2*1.3 + .06, .6); }else if(q6 < .8){ var hd5 = Math.hypot(d5x, (Y5 - 2.42)*.85); var cl5 = tint(r2(k5, 7, seed), .45, .12); if(Y5 < 2.31 && Math.abs(d5x) < .24 - .5*Math.max(0, Y5 - 2.15)) mixE(cl5[0], cl5[1]*.8, cl5[2]*.6, .95); if(hd5 < .115) mixE(Y5 > 2.42 ? .07 : .55, Y5 > 2.42 ? .04 : .33, Y5 > 2.42 ? .02 : .19, .95); } if(Y5 < 1.97) mixE(.24, .13, .06, .96); } }
   // things set out in the window
-  if(kind !== 4 && kind !== 7 && dep > 2){ var t3 = .32/-dn; if(t3 < t){ var U3 = u + du*t3, Y3 = v + dv*t3 - .60; if(Y3 < .0) { mixE(.34, .22, .12, 1); } else if(Y3 < .95){ var w = kind === 0 ? .30 : kind === 5 ? .42 : kind === 1 ? .30 : .24, j = Math.floor(U3/w), h4 = r2(j, 9, seed), x4 = (U3/w - j - .5), top = (kind === 2 ? .40 : .24) + .30*h4, yy = Y3/top, on = 0, cc4 = [.4, .3, .2];
+  if(kind !== 4 && kind < 7 && dep > 2){ var t3 = .32/-dn; if(t3 < t){ var U3 = u + du*t3, Y3 = v + dv*t3 - .60; if(Y3 < .0) { mixE(.34, .22, .12, 1); } else if(Y3 < .95){ var w = kind === 0 ? .30 : kind === 5 ? .42 : kind === 1 ? .30 : .24, j = Math.floor(U3/w), h4 = r2(j, 9, seed), x4 = (U3/w - j - .5), top = (kind === 2 ? .40 : .24) + .30*h4, yy = Y3/top, on = 0, cc4 = [.4, .3, .2];
     if(kind === 0){ on = Math.abs(x4) < .40 && yy < 1 ? 1 : 0; cc4 = tint(r2(j, 10, seed), .6, .36); if(on && Math.abs(x4) < .26 && yy > .45 && yy < .70) cc4 = [.75, .70, .58]; }
     else if(kind === 1){ var sf = Y3 < .36 ? 0 : 1, ys = Y3 - (sf ? .38 : 0), wq = sf ? .20 : .36, jj = Math.floor(U3/wq), xq = (U3/wq - jj - .5)*2, hq = sf ? .13 : .15, pile = Math.floor(ys/hq), pk = r2(jj, sf + 13, seed), eb = xq*xq/.86 + Math.pow((ys - pile*hq)/hq*2 - .92, 2); on = pile < 1 + (pk > .45 ? 1 : 0) && ys >= 0 && eb < 1 ? 1 : 0; cc4 = [.74 - .34*eb, .36 - .20*eb, .10 - .07*eb]; if(on && !sf && Math.abs(((xq*2.4 + ys*5) % 1 + 1) % 1 - .5) < .10) cc4 = [.98, .74, .42]; if(sf && ys < 0 && ys > -.025){ on = 1; cc4 = [.80, .78, .66]; } if(!on && !sf && ys < .05){ on = 1; cc4 = [.42, .26, .12]; } if(Math.abs(xq) < .22 && ys > -.0 && ys < .055 && pk > .5 && !sf){ on = 1; cc4 = [.95, .92, .82]; } }
     else if(kind === 2){ on = 0; for(var rw2 = 2; rw2 >= 0; rw2--){ var base = .10 + rw2*.21, n4 = perlin(U3*6 + rw2*9, Y3*6, 705); if(Y3 < base + .10 + .16*n4){ on = 1; var gg = .75 + 1.1*perlin(U3*24, Y3*17 + rw2*5, 706); cc4 = [.10*gg, .23*gg, .075*gg]; } for(var of = 0; of < 2; of++){ var wf = .155, jf2 = Math.floor(U3/wf + of*.5), hf = r2(jf2, rw2*2 + of + 20, seed), bxq = U3 - (jf2 - of*.5 + .5 + (hf - .5)*.4)*wf, byq = Y3 - base - .10 - .10*r2(jf2, rw2*2 + of + 30, seed), rq = Math.hypot(bxq, byq*1.15), fr2 = (.050 + .022*hf)*(1 + .13*Math.cos(Math.atan2(byq, bxq)*5 + hf*9)); if(rq < fr2){ on = 1; var bq = Math.floor(jf2/3) + rw2*7, h5 = r2(bq, 41, seed), fs2 = h5 < .22 ? [.92, .16, .22] : h5 < .40 ? [.98, .70, .16] : h5 < .60 ? [.95, .62, .70] : h5 < .78 ? [.96, .92, .84] : [.62, .34, .78], dk2 = .62 + .45*rq/fr2; cc4 = [fs2[0]*dk2, fs2[1]*dk2, fs2[2]*dk2]; if(rq < fr2*.26) cc4 = [.96, .78, .30]; } } } if(Y3 > .74) on = on && Y3 < .95 ? on : 0; }
@@ -5515,7 +5519,7 @@ function look(ox, oy, oz, dx, dy, dz, px, mirror){
     lamplight(x, 0, z, n0, n1, n2); var L = Math.sqrt(dx*dx + dy*dy + dz*dz); glints(x, z, -dx/L, -dy/L, -dz/L, sx, sz, ro + .022, wet); V[15] = ro; V[16] = wet;
   }else if(HK === 2){
     var W = HW, s = W.s, v = Math.max(.02, HV); u = HU; fac(W, u, v); var q2 = SH0, fx = FX, fy = FY, bi = BI, fi = FI, e = Math.max(.022, pw*.6), gu = (fac(W, u + e, v) - fac(W, u - e, v))/(2*e), gv = (fac(W, u, v + e) - fac(W, u, v - e))/(2*e), over = fac(W, u, v + .38) - HD, ov2 = fac(W, u, v + .9) - HD, dn = dx*W.nx + dz*W.nz, du = dx*W.ex + dz*W.ez; m = HM;
-    if(m === 3 || m === 11 || m === 12 || m === 4 && pw > .05){ gu = gv = 0; } gu = Math.max(-2.5, Math.min(2.5, gu)); gv = Math.max(-2.5, Math.min(2.5, gv)); if(pw > .05){ gu *= .4; gv *= .6; }
+    if(m === 3 || m === 11 || m === 12 || m === 14 || m === 4 && pw > .05){ gu = gv = 0; } gu = Math.max(-2.5, Math.min(2.5, gu)); gv = Math.max(-2.5, Math.min(2.5, gv)); if(pw > .05){ gu *= .4; gv *= .6; }
     n0 = W.nx - gu*W.ex; n1 = -gv; n2 = W.nz - gu*W.ez; var l = Math.sqrt(n0*n0 + n1*n1 + n2*n2); n0 /= l; n1 /= l; n2 /= l;
     ao = (s.lib ? (Math.abs(u - W.L/2) < 7.6 ? .44 : .72 + .2*sm(0, 11, v)) : .50 + .42*sm(0, 17, v))*(1 - .55*cl(over/.45))*(1 - .25*cl(ov2/.9)); var big = perlin(u/2.6 + s.seed, v/2.2, 650), fine = sm(.07, .02, pw)*(perlin(u*9, v*9, 651) + .6*perlin(u*28, v*28, 652)), streak = perlin(u*3.2 + s.seed*3, v*.22, 653), c = s.hue, t;
     if(m === 1){ t = 1 + .20*big + .10*fine + .16*Math.min(0, streak + .1)*1.6; if(s.brick && pw < .12){ var rw = Math.floor(v/.075), bx = u/.23 + (rw & 1)*.5, bc = Math.floor(bx), jf = sm(.04, .012, pw), jn = (Math.abs(v/.075 - rw - .5) > .42 || Math.abs(bx - bc - .5) > .47) ? 1 : 0; t *= 1 + jf*(.34*(r2(bc, rw, 655) - .5)); a0 = c[0]*t; a1 = c[1]*t; a2 = c[2]*t; if(jn){ a0 += (.36 - a0)*.55*jf; a1 += (.32 - a1)*.55*jf; a2 += (.27 - a2)*.55*jf; } }else{ a0 = c[0]*t; a1 = c[1]*t; a2 = c[2]*t; } var damp = sm(.9, .0, fy)*.14; a0 *= 1 - damp; a1 *= 1 - damp; a2 *= 1 - damp; a0 *= .80; a1 *= .80; a2 *= .82; }
@@ -5528,13 +5532,14 @@ function look(ox, oy, oz, dx, dy, dz, px, mirror){
       else if(cur){ a0 = .16; a1 = .155; a2 = .15; gl = .6; }
       ao *= .8; }
     else if(m === 12){ a0 = a1 = a2 = .02; gl = .30; var sg = bi, ra = fi ? (fi < 6 ? -6.2 : sg < 0 ? -15.2 : 7.8) : -6.2, rb2 = fi ? (fi < 6 ? 6.2 : sg < 0 ? -7.8 : 15.2) : 6.2; room(7, 17 + (fi > 6 ? sg + 2 : 0), u - W.L/2, v, du, dy, dn, ra, rb2, 1.0, 8.3, 5.2, pw); E0 *= 1.35; E1 *= 1.35; E2 *= 1.35; ao *= .7; }
+    else if(m === 14){ a0 = a1 = a2 = .02; gl = 0; room(8, 23, u - W.L/2, v, du, dy, dn, -4.4, 4.4, .80, 6.6, 11, pw); E0 *= 1.5; E1 *= 1.5; E2 *= 1.5; ao = 1; }
     else if(m === 13){ t = .9 + .25*perlin(u*3, v*22, 676); a0 = .27*t; a1 = .115*t; a2 = .05*t; gl = .14; if(Math.abs(Math.abs(u - W.L/2) - .12) < .035 && v > 1.75 && v < 2.15){ a0 = .6; a1 = .45; a2 = .18; } }
     else if(m === 7 && q2){ c = q2.col; t = 1 + .2*fine; a0 = c[0]*t; a1 = c[1]*t; a2 = c[2]*t; gl = .18; var h = .40, dl = word(q2.name, u - (q2.a + q2.b)/2 + wordLen(q2.name, h)/2, v - 3.51, h), ik = sm(.036 + pw*.55, .036 - pw*.35, dl); if(ik > 0){ a0 += (.72 - a0)*ik; a1 += (.52 - a1)*ik; a2 += (.20 - a2)*ik; E0 += .95*ik; E1 += .66*ik; E2 += .25*ik; } var rl = (v < 3.40 || v > 4.01) ? 1 : 0; if(rl){ a0 = c[0]*1.5 + .05; a1 = c[1]*1.5 + .04; a2 = c[2]*1.5 + .01; } E0 += c[0]*.30; E1 += c[1]*.22; E2 += c[2]*.14; }
     else if(m === 8 || m === 9){ c = q2 ? q2.col : [.2, .2, .2]; t = 1.1 + .2*fine; a0 = c[0]*t; a1 = c[1]*t; a2 = c[2]*t; if(m === 9){ a0 = .30; a1 = .29; a2 = .27; } gl = .16; }
     else if(m === 10 && q2){ var sp = u/.40 - Math.floor(u/.40) < .5 ? 0 : 1; c = q2.str[sp]; if(pw > .12) c = [(q2.str[0][0] + q2.str[1][0])/2, (q2.str[0][1] + q2.str[1][1])/2, (q2.str[0][2] + q2.str[1][2])/2]; t = 1 + .10*big; a0 = c[0]*t; a1 = c[1]*t; a2 = c[2]*t; ao = .85; gl = .03; var gw = .34*(1 - .6*cl((v - 2.6)/.9)); em(c[0]*gw*1.3, c[1]*gw*.9, c[2]*gw*.5); if(v < 2.62){ em(c[0]*.30, c[1]*.20, c[2]*.11); } }
     else if(m === 11 && q2){ a0 = a1 = a2 = .015; gl = .28; room(q2.kind, s.seed*3 + Math.round(q2.a), u, v, du, dy, dn, q2.a + .1, q2.b - .1, .05, 3.30, q2.kind === 4 ? 3.4 : 2.1, pw); E0 *= 1.25; E1 *= 1.25; E2 *= 1.25; ao *= .7; }
     else{ a0 = c[0]*.8; a1 = c[1]*.8; a2 = c[2]*.8; }
-    lamplight(x, y, z, n0, n1, n2); if(m === 3 || m === 11 || m === 12){ LX *= .2; LY *= .2; LZ *= .2; }
+    lamplight(x, y, z, n0, n1, n2); if(m === 3 || m === 11 || m === 12 || m === 14){ LX *= .2; LY *= .2; LZ *= .2; }
   }else if(HK === 6){ if(HM === 22){ var fp = perlin(HU*11, HV*11, 682), lf = .8 + .5*perlin(HU*31, HV*31, 683); a0 = .060*lf; a1 = .125*lf; a2 = .042*lf; if(fp > .10){ var rd2 = r2(Math.floor(HU/HW.s.bw + .12), HB.id, 684); a0 = rd2 < .6 ? .62*lf : .72*lf; a1 = rd2 < .6 ? .055*lf : .30*lf; a2 = rd2 < .6 ? .075*lf : .42*lf; } ao = .85; }else if(HM === 21){ a0 = .16; a1 = .07; a2 = .04; ao = .7; }else{ a0 = .030; a1 = .034; a2 = .036; gl = .12; ao = .7; } lamplight(x, y, z, n0, n1, n2); }
   else if(HK === 3 || HK === 4){
     var b = HB, o = b.o, w2 = HP && HP.wall; u = 0; v = y - b.y0; if(w2){ u = (x - w2.x)*w2.ex + (z - w2.z)*w2.ez; }
@@ -5546,6 +5551,7 @@ function look(ox, oy, oz, dx, dy, dz, px, mirror){
       var iv = perlin(u*.75 + (x > 0 ? 7 : 1), y*.45, 684) + .55*perlin(u*2.1, y*2.1, 685) + .3*perlin(u*6.5, y*6.5, 686), top2 = 11.5 + 3.2*perlin(u*.8 + x, 3.3, 687); if(iv + (top2 - y)*.16 - .55*sm(0, 1.5, 0) > .30){ var ln3 = perlin(u*8, y*8, 688) + .6*perlin(u*19, y*19, 689), rd3 = sm(-.1, .5, perlin(u*.9, y*.7 + 9, 690) + .3); t = .85 + .6*ln3; a0 = (.085 + .24*rd3)*t; a1 = (.135 - .055*rd3)*t; a2 = (.050 - .010*rd3)*t; n0 += ln3*.3; n1 += .25 + ln3*.4; gl = .05; ao *= 1 + .5*Math.min(0, ln3); } }
     else if(o.mat === "step"){ t = .9 + .18*perlin(u*2, v*9 + z*3, 677); a0 = .50*t; a1 = .475*t; a2 = .42*t; ao = .85; gl = .10; if(w2) { a0 *= .86; a1 *= .86; a2 *= .86; ao = .7; } }
     else if(o.mat === "hedge"){ var hn = perlin(x*9, y*9 + z*9, 678) + .6*perlin(x*23, y*23 + z*21, 679); t = .85 + .7*hn; a0 = .070*t; a1 = .145*t; a2 = .050*t; ao = (w2 ? .35 + .5*cl(y/.78) : .9)*(1 + .5*Math.min(0, hn)); n1 += hn*.4; }
+    else if(o.mat === "stop"){ var lx = Math.abs(x + 4.55), ly = y - 2.62, ed2 = Math.min(.30 - lx, .22 - Math.abs(ly)), on2 = ed2 > .02 && ed2 < .045 || lx < .11 && ly > .065 && ly < .125 || lx < .032 && ly > -.125 && ly < .125; a0 = .05; a1 = .16; a2 = .12; if(on2){ a0 = .78; a1 = .72; a2 = .56; } E0 += a0*.5; E1 += a1*.4; E2 += a2*.28; gl = .25; }
     else if(o.mat === "balus"){ t = .9 + .15*perlin(x*2, y*2, 665); a0 = .66*t; a1 = .61*t; a2 = .51*t; ao = v > .76 || v < .20 ? .9 : .7; if(w2 && v > .2 && v < .76) n0 += (((x/.30) % 1 + 1) % 1 - .5)*1.6; }
     else if(o.mat === "frieze"){ t = .9*(1 + .12*perlin(x*1.2, y*2.2, 665)); a0 = .70*t; a1 = .65*t; a2 = .55*t; ao = .86; if(w2 && w2.i === 0){ if(v < .34){ a0 *= .95; a1 *= .95; a2 *= .95; if(v > .30) ao *= .7; } var lh = .74, ln = word("LIBRARY", (u - o.w/2)/1.16 + wordLen("LIBRARY", lh)/2, v - .56, lh), k2 = sm(.066 + pw*.5, .066 - pw*.4, ln), k3 = .62*sm(.085 + pw*.5, .060 - pw*.4, word("LIBRARY", (u - .040 - o.w/2)/1.16 + wordLen("LIBRARY", lh)/2, v - .56 + .045, lh)); a0 *= 1 - k3; a1 *= 1 - k3; a2 *= 1 - k3; a0 += (.155 - a0)*k2; a1 += (.085 - a1)*k2; a2 += (.022 - a2)*k2; E0 += .92*k2; E1 += .60*k2; E2 += .18*k2; gl = .25*k2; } }
     else if(o.mat === "pediment"){ t = .9*(1 + .12*perlin(x*1.2, y*2.2, 665)); a0 = .70*t; a1 = .65*t; a2 = .55*t; ao = .9; if(w2 && w2.i === 0){ var pxx = Math.abs(u - o.w/2), edge2 = (o.h - v - pxx*o.h/(o.w/2))/Math.sqrt(1 + o.h*o.h/(o.w*o.w/4)); if(edge2 > .34 && v > .26){ ao = .62 + .25*sm(.34, .9, edge2); a0 *= .88; a1 *= .88; a2 *= .88; var by2 = v - 1.02, pg = pxx < .95 && pxx > .03 && by2 > -.42 + .12*Math.sin(pxx*3.3) && by2 < .34 + .13*Math.sin(pxx*3.3); if(pg){ ao = 1; n1 += .35; n0 += (u > o.w/2 ? .3 : -.3); a0 = .80; a1 = .74; a2 = .60; if(pxx > .16 && pxx < .80 && ((by2*7 + 9) % 1) < .30 && pw < .06){ a0 *= .62; a1 *= .62; a2 *= .62; } } else { var wr = Math.abs(Math.hypot(pxx, (by2 + .02)*1.0) - 1.02); if(wr < .09 && by2 < .62){ ao = 1; a0 *= 1.15; a1 *= 1.15; a2 *= 1.1; n1 += .3; } } } else if(edge2 > .28) ao *= .7; } else if(w2){ a0 = .15; a1 = .16; a2 = .17; gl = .25; } }
@@ -5741,62 +5747,98 @@ var WHO = [
 /* ---- who and what goes by in the street ----
    Drawn in metres with y up, on whatever the canvas is set to; C(colour, k)
    gives a colour as the light of the moment makes it. */
-function drawWalker(g, w, ph, view, open, C, near){
-  var i, sitt = w.small || 1, A = w.still ? .05 : .44, lift = 9, L = [];
-  function taper(ax, ay, bx, by, r0, r1){ var dx = bx - ax, dy = by - ay, m = Math.hypot(dx, dy) || 1, nx = -dy/m, ny = dx/m; g.moveTo(ax + nx*r0, ay + ny*r0); g.lineTo(bx + nx*r1, by + ny*r1); g.arc(bx, by, r1, Math.atan2(ny, nx), Math.atan2(-ny, -nx), true); g.lineTo(ax - nx*r0, ay - ny*r0); g.arc(ax, ay, r0, Math.atan2(-ny, -nx), Math.atan2(ny, nx), true); }
-  if(view === "side"){
-    for(i = 0; i < 2; i++){ var a = ph + i*Math.PI, th = A*Math.sin(a), bend = .10 + (w.still ? 0 : .78)*Math.pow(Math.max(0, Math.cos(a)), 1.4), kx = Math.sin(th)*.43, ky = -Math.cos(th)*.43, sh = th - bend, ax = kx + Math.sin(sh)*.43, ay = ky - Math.cos(sh)*.43; L.push([kx, ky, ax, ay, sh]); lift = Math.min(lift, ay - .035*Math.cos(sh)); }
-    var hip = .035 - lift, up = hip - .88, sway = Math.sin(ph)*.035;
-    for(i = 0; i < 2; i++){ var l = L[i ? 0 : 1], far = !i; g.fillStyle = C(w.legs, far ? .62 : 1); g.beginPath(); taper(0, hip, l[0], hip + l[1], .085, .062); taper(l[0], hip + l[1], l[2], hip + l[3], .062, .045); g.fill(); g.fillStyle = C(w.shoe, far ? .7 : 1); var f = l[4]*.55 + (l[4] < -.2 ? -.25 : .06); g.beginPath(); taper(l[2] - .03, hip + l[3] - .01, l[2] + .155*Math.cos(f), hip + l[3] - .02 + .155*Math.sin(f), .045, .032); g.fill(); }
-    g.save(); g.translate(0, up); g.rotate(-.045);
-    // the arm on the far side
-    var sw = w.still ? .05 : .5*Math.sin(ph); g.fillStyle = C(w.coat, .60); g.beginPath(); taper(0, 1.34, sw*.22 - .02, 1.06, .062, .052); taper(sw*.22 - .02, 1.06, sw*.5 + .04, .84, .052, .038); g.fill();
-    if(w.bag){ g.fillStyle = C([.16, .085, .04], .9); g.beginPath(); g.rect(sw*.5 - .12, .52, .34, .25); g.fill(); }
-    var hem = w.hem, gr = g.createLinearGradient(-.2, 0, .22, 0); gr.addColorStop(0, C(w.coat, .66)); gr.addColorStop(.55, C(w.coat, 1)); gr.addColorStop(1, C(w.coat, 1.35)); g.fillStyle = gr;
-    g.beginPath(); g.moveTo(-.085, 1.45); g.bezierCurveTo(-.17, 1.40, -.165, 1.15, -.125, 1.02); g.quadraticCurveTo(-.165, (hem + .95)/2, -.20 - sway*1.6, hem); g.quadraticCurveTo(0, hem - .035, .19 + sway*1.2, hem + .015); g.quadraticCurveTo(.16, (hem + .95)/2, .12, 1.02); g.bezierCurveTo(.165, 1.16, .15, 1.36, .075, 1.45); g.closePath(); g.fill();
-    if(w.belt){ g.fillStyle = C(w.coat, .45); g.fillRect(-.128, .99, .25, .045); }
-    head(1);
-    // the near arm: up, holding the umbrella, or swinging
-    g.fillStyle = C(w.coat, 1.12); g.beginPath();
-    if(open > .5){ taper(.0, 1.34, .075, 1.08, .066, .054); taper(.075, 1.08, .215, 1.22, .052, .040); g.fill(); g.fillStyle = C(w.skin, 1); g.beginPath(); g.arc(.225, 1.235, .038, 0, 7); g.fill(); }
-    else{ taper(0, 1.34, -sw*.22, 1.06, .066, .054); taper(-sw*.22, 1.06, -sw*.5 + .06, .84, .053, .040); g.fill(); g.fillStyle = C(w.skin, 1); g.beginPath(); g.arc(-sw*.5 + .07, .81, .036, 0, 7); g.fill(); if(!w.nobrolly) furled(-sw*.5 + .08, .82); }
-    g.restore(); if(open > .5) brolly(.20 + .012*Math.sin(ph*2), up, 1);
-  }else{
-    var front = view === "front", s1 = w.still ? 0 : Math.sin(ph), bob = .012*Math.abs(s1);
-    for(i = 0; i < 2; i++){ var q = i ? 1 : -1, v = q*s1, fy = .03 + Math.max(0, v)*(front ? .07 : .15), fx = q*.085 + q*.01; g.fillStyle = C(w.legs, v > 0 === front ? 1 : .78); g.beginPath(); taper(q*.075, .88, fx, fy + .05, .085, .050); g.fill(); g.fillStyle = C(w.shoe, 1); g.beginPath(); g.ellipse(fx, fy + (front && v > .2 ? .02 : 0), .055, .045 + .02*Math.max(0, v), 0, 0, 7); g.fill(); }
-    g.save(); g.translate(s1*.012, bob);
-    var g2 = g.createLinearGradient(-.25, 0, .25, 0); g2.addColorStop(0, C(w.coat, .80)); g2.addColorStop(.5, C(w.coat, 1.12)); g2.addColorStop(1, C(w.coat, .72)); g.fillStyle = C(w.coat, .74); g.beginPath(); taper(-.205, 1.36, -.245, 1.06, .058, .050); taper(-.245, 1.06, -.225 + s1*.02, .84, .050, .038); if(open <= .5){ taper(.205, 1.36, .245, 1.06, .058, .050); taper(.245, 1.06, .225 + s1*.02, .84, .050, .038); } g.fill();
-    g.fillStyle = g2; g.beginPath(); g.moveTo(-.07, 1.46); g.bezierCurveTo(-.20, 1.45, -.235, 1.38, -.205, 1.22); g.lineTo(-.17, 1.02); g.quadraticCurveTo(-.205, (w.hem + .95)/2, -.235 + s1*.02, w.hem + s1*.012); g.quadraticCurveTo(0, w.hem - .03, .235 + s1*.02, w.hem - s1*.012); g.quadraticCurveTo(.205, (w.hem + .95)/2, .17, 1.02); g.lineTo(.205, 1.22); g.bezierCurveTo(.235, 1.38, .20, 1.45, .07, 1.46); g.closePath(); g.fill();
-    if(front){ g.strokeStyle = C(w.coat, .5); g.lineWidth = .014; g.beginPath(); g.moveTo(.015, 1.36); g.lineTo(.02, w.hem + .02); g.stroke(); } if(w.belt){ g.fillStyle = C(w.coat, .5); g.fillRect(-.175, .99, .35, .05); }
-    head(front ? 2 : 3);
-    if(open > .5){ g.fillStyle = C(w.coat, front ? 1.15 : .85); g.beginPath(); taper(.20, 1.35, .235, 1.10, .060, .052); taper(.235, 1.10, .135, 1.25, .050, .038); g.fill(); g.fillStyle = C(w.skin, 1); g.beginPath(); g.arc(.13, 1.27, .036, 0, 7); g.fill(); }
-    g.restore(); if(open > .5) brolly(.10, bob, 0); else if(!w.nobrolly) furled(.235, .82);
+// A walk: the foot on the ground stays exactly where it's put while the body
+// glides over it, the other one swings through, and the knees bend to suit.
+// Everything's measured from under the hips, over one stride (two steps).
+var STRIDE = 1.30, THIGH = .44, SHIN = .43;
+function hipAt(t, go){ return .930 + (-.022 + .022*Math.cos(4*Math.PI*(t - .30)))*go; }
+function footAt(t){     // -> [ankle forward, ankle up, how the foot tips (toes up +)]
+  t -= Math.floor(t); var lay = .33, tip, p, c, n, r = Math.PI/180;
+  function down(q){ var k = lay - STRIDE*q; if(q < .09){ tip = 19*(1 - q/.09)*(1 - q/.09)*r; c = Math.cos(tip); n = Math.sin(tip); return [k - .05 + .05*c - .07*n, .05*n + .07*c, tip]; }
+    var h = q < .30 ? 0 : (q - .30)/.30; tip = -52*h*h*(.55 + .45*h)*r; c = Math.cos(tip); n = Math.sin(tip); return [k + .12 - .12*c - .07*n, -.12*n + .07*c, tip]; }
+  if(t <= .60) return down(t);
+  var u = (t - .60)/.40, A = down(.60), B = down(0), u2 = u*u, u3 = u2*u, m0 = .10, m1 = -.40*STRIDE*.75, e = u*u*(3 - 2*u), g = Math.min(1, u/.80); g = g*g*(3 - 2*g);
+  return [A[0]*(2*u3 - 3*u2 + 1) + m0*(u3 - 2*u2 + u) + B[0]*(3*u2 - 2*u3) + m1*(u3 - u2), A[1]*(1 - e) + B[1]*e + .062*Math.sin(Math.PI*Math.pow(u, .72)), A[2]*(1 - g) + B[2]*g];
+}
+// One leg, from the hip: knee, ankle, heel and toe, each [forward, up]. go: 0 standing, 1 walking.
+function legAt(t, go, i, hip){
+  var w = footAt(t), x = w[0]*go + (i ? -.03 : .03)*(1 - go), y = w[1]*go + .07*(1 - go), q = w[2]*go, dy = hip - y, d = Math.hypot(x, dy); if(d > .868){ d = .868; }
+  var h = Math.atan2(x, dy) + Math.acos(Math.max(-1, Math.min(1, (THIGH*THIGH + d*d - SHIN*SHIN)/(2*THIGH*d)))), c = Math.cos(q), n = Math.sin(q);
+  return {k:[THIGH*Math.sin(h), hip - THIGH*Math.cos(h)], a:[x, y], e:[x - .045*c + .035*n, y - .045*n - .035*c], o:[x + .155*c + .045*n, y + .155*n - .045*c], h:h};
+}
+/* t: where in the stride; go: 0 standing to 1 walking; fr, fc: how much they
+   face to the right and towards us; tilt: how much we look down on them.
+   Heads are left plain: nobody in the app is given a face. */
+function drawWalker(g, w, t, go, fr, fc, tilt, open, C){
+  var sr = -fc, sc = fr, r = Math.PI/180, hip = hipAt(t, go), legs = [legAt(t, go, 0, hip), legAt(t + .5, go, 1, hip)], i;
+  legs.forEach(function(l, n){ l.l = n ? -.080 : .080; });
+  var up = hip - .905, hold = Math.max(0, Math.min(1, open*2.5));
+  function pt(l, f, y){ return [f*fr + l*sr, y - (f*fc + l*sc)*tilt]; }
+  function taper(a, b, r0, r1){ var dx = b[0] - a[0], dy = b[1] - a[1], m = Math.hypot(dx, dy); if(m < 1e-4){ g.moveTo(a[0] + r0, a[1]); g.arc(a[0], a[1], r0, 0, 7); return; } var nx = -dy/m, ny = dx/m, n = Math.atan2(ny, nx); g.moveTo(a[0] + nx*r0, a[1] + ny*r0); g.lineTo(b[0] + nx*r1, b[1] + ny*r1); g.arc(b[0], b[1], r1, n, n + Math.PI, true); g.lineTo(a[0] - nx*r0, a[1] - ny*r0); g.arc(a[0], a[1], r0, n + Math.PI, n, true); }
+  // legs, the far one first
+  legs.forEach(function(l){ l.c = l.l*sc + l.a[0]*fc; }); if(legs[0].c > legs[1].c) legs.push(legs.shift());
+  legs.forEach(function(l, n){
+    var k = l.l*sc < 0 ? 1 - .34*Math.min(1, Math.abs(sc)*1.3) : 1, H = pt(l.l, 0, hip), N = pt(l.l, l.k[0], l.k[1]), A = pt(l.l, l.a[0], l.a[1]), E = pt(l.l, l.e[0], l.e[1] + .010), O = pt(l.l*1.15, l.o[0], l.o[1] + .008);
+    g.fillStyle = C(w.shoe, k); g.beginPath(); taper(E, O, .046, .034); taper(A, E, .045, .045); g.fill();
+    g.fillStyle = C(w.legs, k); g.beginPath(); taper(H, N, .092, .066); taper(N, A, .066, .046); g.fill();
+  });
+  // arms: swinging against the legs, or the right one up with the umbrella
+  function arm(right){
+    var l = right ? .19 : -.19, sw = (2 - 17*Math.cos(2*Math.PI*(right ? t : t + .5) - .25))*go, el = 12 + 7*go + Math.max(0, sw)*.6, li = l + (right ? .025 : -.025), lh = li;
+    if(right && hold > 0){ sw += (-2 - sw)*hold; el += (124 - el)*hold; lh += (.085 - lh)*hold; }
+    var a = sw*r, b = (sw + el)*r, ef = .02 + .29*Math.sin(a), ey = 1.365 - .29*Math.cos(a), hf = ef + .25*Math.sin(b), hy = ey - .25*Math.cos(b);
+    return {s:pt(l*.92, .02, 1.365 + up), e:pt(li, ef, ey + up), h:pt(lh, hf, hy + up), c:l*sc*.9 + (right && hold > .3 ? hf*fc : 0), right:right};
   }
-  function head(kind){    // 1 from the side, 2 the face, 3 the back
-    var hx = kind === 1 ? .035 : 0; g.fillStyle = C(w.skin, .8); g.fillRect(hx - .045, 1.42, .085, .10);
-    if(w.scarf){ g.fillStyle = C(w.scarf, 1); g.beginPath(); g.ellipse(hx - .01, 1.465, .095, .050, 0, 0, 7); g.fill(); if(kind !== 3) g.fillRect(hx + .0, 1.20, .065, .25); }
-    g.fillStyle = C(w.skin, 1); g.beginPath(); g.ellipse(hx, 1.605, .088, .112, 0, 0, 7); g.fill(); if(kind === 1){ g.beginPath(); g.moveTo(hx + .080, 1.63); g.lineTo(hx + .112, 1.592); g.lineTo(hx + .078, 1.58); g.fill(); }
-    if(near && kind === 1){ g.fillStyle = C(w.skin, .34); g.beginPath(); g.ellipse(hx + .058, 1.615, .011, .014, 0, 0, 7); g.fill(); g.fillStyle = C(w.hair, .9); g.fillRect(hx + .040, 1.642, .036, .009); g.fillStyle = C(w.skin, .55); g.fillRect(hx + .052, 1.552, .034, .009); }
-    if(near && kind === 2){ g.fillStyle = C(w.skin, .74); g.beginPath(); g.moveTo(hx, 1.61); g.lineTo(hx + .016, 1.578); g.lineTo(hx - .008, 1.578); g.fill(); g.beginPath(); g.ellipse(hx + .055, 1.59, .034, .085, 0, 0, 7); g.globalAlpha *= .5; g.fill(); g.globalAlpha *= 2; g.fillStyle = C([.05, .035, .03], 1); g.beginPath(); g.ellipse(hx - .034, 1.612, .0105, .013, 0, 0, 7); g.ellipse(hx + .034, 1.612, .0105, .013, 0, 0, 7); g.fill(); g.fillStyle = C(w.hair, .9); g.fillRect(hx - .052, 1.636, .036, .009); g.fillRect(hx + .016, 1.636, .036, .009); g.fillStyle = C([w.skin[0]*.75, w.skin[1]*.45, w.skin[2]*.45], 1); g.beginPath(); g.ellipse(hx, 1.552, .024, .008, 0, 0, 7); g.fill(); }
-    g.fillStyle = C(w.hair, 1); g.beginPath();
-    if(w.hood){ g.fillStyle = C(w.coat, 1.05); if(kind === 1) g.ellipse(hx - .028, 1.612, .118, .138, 0, .9, 5.6); else g.ellipse(hx, 1.615, .125, .142, 0, kind === 2 ? -.35 : 0, kind === 2 ? 3.5 : 7); g.fill(); if(kind === 2){ g.fillStyle = C(w.skin, 1); g.beginPath(); g.ellipse(hx, 1.595, .075, .092, 0, 0, 7); g.fill(); } return; }
-    if(kind === 1){ g.ellipse(hx - .022, 1.635, .098, .100, 0, .45, 4.1); if(w.long){ g.ellipse(hx - .065, 1.52, .052, .14, .12, 0, 7); } }
-    else if(kind === 2){ g.ellipse(hx, 1.645, .098, .090, 0, 0, 3.15); if(w.long){ g.ellipse(hx - .085, 1.55, .032, .13, 0, 0, 7); g.ellipse(hx + .085, 1.55, .032, .13, 0, 0, 7); } }
-    else{ g.ellipse(hx, 1.62, .098, .115, 0, 0, 7); if(w.long) g.ellipse(hx, 1.51, .095, .14, 0, 0, 7); }
-    g.fill();
-    if(w.hat === 1){ g.fillStyle = C(w.hatc, 1); g.beginPath(); g.ellipse(hx, 1.675, .165, .024, 0, 0, 7); g.fill(); g.beginPath(); g.moveTo(hx - .092, 1.675); g.quadraticCurveTo(hx - .090, 1.80, hx, 1.80); g.quadraticCurveTo(hx + .090, 1.80, hx + .092, 1.675); g.fill(); }
-    else if(w.hat === 2){ g.fillStyle = C(w.hatc, 1); g.beginPath(); g.moveTo(hx - .104, 1.645); g.bezierCurveTo(hx - .11, 1.79, hx + .11, 1.79, hx + .104, 1.645); g.fill(); g.beginPath(); g.arc(hx, 1.765, .032, 0, 7); g.fill(); }
+  var arms = [arm(true), arm(false)], rh = arms[0];
+  function drawArm(a){
+    var k = a.c > .02 ? 1.10 : .66; g.fillStyle = C(w.coat, k); g.beginPath(); taper(a.s, a.e, .066, .055); taper(a.e, a.h, .055, .042); g.fill(); g.fillStyle = C(w.skin, a.c > .02 ? 1 : .75); g.beginPath(); g.arc(a.h[0] + (a.h[0] - a.e[0])*.10, a.h[1] + (a.h[1] - a.e[1])*.10, .038, 0, 7); g.fill();
+    if(!a.right && w.bag){ var bw = Math.hypot(.17*fr, .055*sr); g.fillStyle = C([.16, .085, .04], a.c > .02 ? 1 : .7); g.fillRect(a.h[0] - bw, a.h[1] - .30, bw*2, .24); g.strokeStyle = C([.10, .05, .025], 1); g.lineWidth = .014; g.beginPath(); g.arc(a.h[0], a.h[1] - .07, .055, 0, 3.15); g.stroke(); }
+    if(a.right && open <= .5 && !w.nobrolly) furled(a.h[0], a.h[1]);
   }
-  function furled(x, y){ g.strokeStyle = C([.10, .07, .05], 1); g.lineWidth = .020; g.beginPath(); g.moveTo(x, y + .06); g.lineTo(x + .05, y - .74); g.stroke(); g.fillStyle = C(w.brolly, .9); g.beginPath(); g.moveTo(x - .028, y - .06); g.lineTo(x + .036, y - .06); g.lineTo(x + .052, y - .66); g.lineTo(x + .036, y - .66); g.closePath(); g.fill(); }
-  function brolly(x, y, side){
-    var o = Math.min(1, (open - .5)*2), hw = (.16 + .46*o)*(w.wideb || 1), yb = y + 1.84 - .10*(1 - o), ya = yb + .16 + .20*o + .25*(1 - o), n = 5, j;
-    g.strokeStyle = C([.13, .09, .06], 1); g.lineWidth = .018; g.beginPath(); g.moveTo(x, y + 1.10); g.lineTo(x, ya + .06); g.stroke();
-    g.save(); g.translate(x, 0); if(side) g.rotate(-.06);
-    function shape(){ g.beginPath(); g.moveTo(-hw, yb); g.bezierCurveTo(-hw*.95, yb + (ya - yb)*.72, -hw*.46, ya, 0, ya); g.bezierCurveTo(hw*.46, ya, hw*.95, yb + (ya - yb)*.72, hw, yb); for(j = 0; j < n; j++){ var xa = hw - 2*hw*j/n, xb = hw - 2*hw*(j + 1)/n; g.quadraticCurveTo((xa + xb)/2, yb + .055, xb, yb); } g.closePath(); }
-    var lg = g.createLinearGradient(-hw, 0, hw, 0); lg.addColorStop(0, C(w.brolly, .62)); lg.addColorStop(.38, C(w.brolly, 1.02)); lg.addColorStop(.66, C(w.brolly, 1.40)); lg.addColorStop(1, C(w.brolly, .74)); shape(); g.fillStyle = lg; g.fill();
-    if(w.brolly2){ g.save(); g.clip(); g.fillStyle = C(w.brolly2, 1); for(j = 1; j < n; j += 2){ g.beginPath(); g.moveTo(0, ya + .01); g.quadraticCurveTo((hw - 2*hw*j/n)*.9, (ya + yb)/2 + .06, hw - 2*hw*j/n, yb - .01); g.lineTo(hw - 2*hw*(j + 1)/n, yb - .01); g.quadraticCurveTo((hw - 2*hw*(j + 1)/n)*.9, (ya + yb)/2 + .06, 0, ya + .01); g.fill(); } g.restore(); }
-    g.strokeStyle = C(w.brolly, .50); g.lineWidth = .009; g.beginPath(); for(j = 1; j < n; j++){ var xr = hw - 2*hw*j/n; g.moveTo(0, ya); g.quadraticCurveTo(xr*.9, (ya + yb)/2 + .06, xr, yb); } g.stroke();
-    g.strokeStyle = C([.75, .75, .78], 1); g.globalAlpha *= .35; g.lineWidth = .012; g.beginPath(); g.moveTo(hw*.16, ya - .022); g.quadraticCurveTo(hw*.60, ya - .03, hw*.80, yb + (ya - yb)*.42); g.stroke(); g.restore();
+  arms.forEach(function(a){ if(a.c <= .02) drawArm(a); });
+  if(open > .5 && rh.c <= .02) pole();
+  // the coat, as wide as it is from this side
+  var hem = w.hem + up*.6, Y = [1.475, 1.415, 1.25, 1.03, .90, hem], FW = [.060, .165, .212, .168, .192, .225], SD = [.062, .100, .135, .118, .140, .155], LF = [.050, .040, .034, .018, .008, 0], R = [], L = [], hl = 0, hr = 0;
+  legs.forEach(function(l){ var d = Math.min(.40, hip - hem), x = Math.tan(l.h)*d*fr + l.l*sr; hr = Math.max(hr, x + .105); hl = Math.min(hl, x - .105); });
+  for(i = 0; i < 6; i++){ var hw = Math.hypot(FW[i]*sr, SD[i]*fr), x0 = LF[i]*fr, y = Y[i] + (i < 5 ? up : 0); R.push([i === 5 ? Math.max(x0 + hw, hr) : x0 + hw, y]); L.push([i === 5 ? Math.min(x0 - hw, hl) : x0 - hw, y]); }
+  function down(P, rev){ var q = rev ? P.slice().reverse() : P; g.lineTo(q[0][0], q[0][1]); for(var n = 1; n < q.length - 1; n++) g.quadraticCurveTo(q[n][0], q[n][1], (q[n][0] + q[n + 1][0])/2, (q[n][1] + q[n + 1][1])/2); g.lineTo(q[q.length - 1][0], q[q.length - 1][1]); }
+  var gr = g.createLinearGradient(L[2][0], 0, R[2][0], 0); gr.addColorStop(0, C(w.coat, .78)); gr.addColorStop(.42, C(w.coat, 1.12)); gr.addColorStop(1, C(w.coat, .70)); g.fillStyle = gr;
+  g.beginPath(); g.moveTo(L[0][0], L[0][1]); down(R); g.quadraticCurveTo((L[5][0] + R[5][0])/2, hem - .02 - .18*tilt, L[5][0], L[5][1]); down(L, true); g.closePath(); g.fill();
+  if(w.belt){ g.fillStyle = C(w.coat, .48); g.beginPath(); g.moveTo(L[3][0] + .004, 1.05 + up); g.quadraticCurveTo(LF[3]*fr, 1.05 + up - .12*tilt, R[3][0] - .004, 1.05 + up); g.lineTo(R[3][0] - .004, 1.00 + up); g.quadraticCurveTo(LF[3]*fr, 1.00 + up - .12*tilt, L[3][0] + .004, 1.00 + up); g.fill(); }
+  if(fc > .15){ g.strokeStyle = C(w.coat, .50); g.lineWidth = .013; g.beginPath(); g.moveTo(.11*fr + .04*fr, 1.36 + up); g.quadraticCurveTo(.15*fr, 1.15 + up, .13*fr, hem + .02); g.stroke(); }
+  if(open > .5 && rh.c > .02) pole();
+  head();
+  arms.forEach(function(a){ if(a.c > .02) drawArm(a); });
+  if(open > .5) canopy();
+
+  function head(){
+    g.save(); g.translate(.052*fr, up); var af = Math.abs(fc), s = fr < 0 ? -1 : 1, f = Math.max(0, Math.min(1, (fc + .9)/1.4)), rx = .082*f, fx = fr*(.044 + .03*Math.max(0, -fc));
+    g.fillStyle = C(w.skin, .78); g.fillRect(-.045, 1.42, .090, .12);
+    if(w.long && !w.hood && fc > -.3){ g.fillStyle = C(w.hair, .82); g.beginPath(); g.ellipse(-.056*fr, 1.53, .054 + .056*af, .150, 0, 0, 7); g.fill(); }
+    if(w.scarf){ g.fillStyle = C(w.scarf, 1); g.beginPath(); g.ellipse(-.01*fr, 1.462, .080 + .025*af, .048, 0, 0, 7); g.fill(); if(fc > -.35){ g.fillRect(.075*fr - .028, 1.19, .058, .26); } }
+    var hc = w.hood ? C(w.coat, 1.05) : C(w.hair, 1); g.fillStyle = hc; g.beginPath(); if(w.hood) g.ellipse(-.020*fr, 1.612, .122, .140, 0, 0, 7); else g.ellipse(-.016*fr, 1.622, .100, .116, 0, 0, 7); g.fill();
+    if(f > .02){
+      g.fillStyle = C(w.skin, 1); g.beginPath(); g.ellipse(fx, w.hood ? 1.592 : 1.588, rx*(w.hood ? .92 : 1), w.hood ? .088 : .100, 0, 0, 7); g.fill();
+      if(!w.hood){ g.fillStyle = hc; g.beginPath(); g.ellipse(-.012*fr, 1.640, .101, .098, 0, .25, 2.89); g.fill(); }
+    }
+    if(w.long && !w.hood && fc < .35){ g.fillStyle = C(w.hair, 1); g.beginPath(); g.ellipse(-.062*fr, 1.53, .048 + .050*Math.max(0, -fc), .148, 0, 0, 7); g.fill(); }
+    if(w.hat === 1){ g.fillStyle = C(w.hatc, 1); g.beginPath(); g.ellipse(0, 1.672, .168, .022 + .14*Math.abs(tilt), 0, 0, 7); g.fill(); g.beginPath(); g.moveTo(-.094, 1.675); g.quadraticCurveTo(-.092, 1.80, 0, 1.80); g.quadraticCurveTo(.092, 1.80, .094, 1.675); g.fill(); g.fillStyle = C(w.hatc, .5); g.fillRect(-.093, 1.685, .186, .022); }
+    else if(w.hat === 2){ g.fillStyle = C(w.hatc, 1); g.beginPath(); g.moveTo(-.106, 1.642); g.bezierCurveTo(-.112, 1.79, .112, 1.79, .106, 1.642); g.fill(); g.fillStyle = C(w.hatc, .75); g.fillRect(-.107, 1.636, .214, .032); g.fillStyle = C(w.hatc, 1.1); g.beginPath(); g.arc(0, 1.768, .032, 0, 7); g.fill(); }
+    g.restore();
+  }
+  function furled(x, y){ g.strokeStyle = C([.10, .07, .05], 1); g.lineWidth = .020; g.beginPath(); g.moveTo(x, y + .07); g.lineTo(x + .05*fr, y - .72); g.stroke(); g.fillStyle = C(w.brolly, .9); g.beginPath(); g.moveTo(x - .030, y - .06); g.lineTo(x + .032, y - .06); g.lineTo(x + .05*fr + .008, y - .64); g.lineTo(x + .05*fr - .008, y - .64); g.closePath(); g.fill(); }
+  function top(){ return .075*fr + .02*sr; }
+  function pole(){ g.strokeStyle = C([.13, .09, .06], 1); g.lineWidth = .018; g.beginPath(); g.moveTo(rh.h[0] - (top() - rh.h[0])*.10, rh.h[1] - .09); g.lineTo(top(), 2.12 + up); g.stroke(); }
+  function canopy(){
+    var o = Math.min(1, (open - .5)*2), hw = (.16 + .46*o)*(w.wideb || 1), yb = up + 1.87 - .10*(1 - o), ya = yb + .15 + .20*o + .25*(1 - o), n = 6, j, sag = hw*tilt*.75, x = top(), rim = [];
+    for(j = 0; j <= n; j++){ var a = Math.PI*j/n; rim.push([hw*Math.cos(a), yb - sag*Math.sin(a)]); }
+    g.save(); g.translate(x, 0); g.rotate(-.05*fr);
+    g.strokeStyle = C([.13, .09, .06], 1); g.lineWidth = .016; g.beginPath(); g.moveTo(0, ya - .02); g.lineTo(0, ya + .06); g.stroke();
+    var lg = g.createLinearGradient(-hw, 0, hw, 0); lg.addColorStop(0, C(w.brolly, .62)); lg.addColorStop(.38, C(w.brolly, 1.02)); lg.addColorStop(.66, C(w.brolly, 1.36)); lg.addColorStop(1, C(w.brolly, .74));
+    g.beginPath(); g.moveTo(-hw, yb); g.bezierCurveTo(-hw*.95, yb + (ya - yb)*.72, -hw*.46, ya, 0, ya); g.bezierCurveTo(hw*.46, ya, hw*.95, yb + (ya - yb)*.72, hw, yb); for(j = 0; j < n; j++) g.quadraticCurveTo((rim[j][0] + rim[j + 1][0])/2, (rim[j][1] + rim[j + 1][1])/2 + .040, rim[j + 1][0], rim[j + 1][1]); g.closePath(); g.fillStyle = lg; g.fill();
+    function rib(j){ g.quadraticCurveTo(rim[j][0]*.88, (ya + rim[j][1])/2 + .07, rim[j][0], rim[j][1]); }
+    if(w.brolly2){ g.fillStyle = C(w.brolly2, 1); for(j = 1; j < n; j += 2){ g.beginPath(); g.moveTo(0, ya); rib(j); g.lineTo(rim[j + 1][0], rim[j + 1][1]); g.quadraticCurveTo(rim[j + 1][0]*.88, (ya + rim[j + 1][1])/2 + .07, 0, ya); g.fill(); } }
+    g.strokeStyle = C(w.brolly, .50); g.lineWidth = .009; g.beginPath(); for(j = 1; j < n; j++){ g.moveTo(0, ya); rib(j); } g.stroke(); g.restore();
   }
 }
 function drawDog(g, ph, C, col){
@@ -5848,7 +5890,7 @@ var cityArt = null;
 function CityArt(){ return cityArt || (cityArt = cityArtMaker(ArtKit)); }
 // Pictures: the five stages of the weather, the rainbow, and how far off
 // everything is (kept exactly as it is: it's numbers, not a picture to look at).
-var RAIN_ART_VERSION = "c3", RAIN_BOW = 5, RAIN_DEPTH = 6;
+var RAIN_ART_VERSION = "c4", RAIN_BOW = 5, RAIN_DEPTH = 6;
 var RAIN_SPEC = {id:"rain", ver:RAIN_ART_VERSION, n:7, shown:5, exact:RAIN_DEPTH,
   paint:function(c, i, cv, done){
     var k = c.k; if(i === RAIN_DEPTH){ cv.width = 800; cv.height = 450; k = .5; }
@@ -5926,8 +5968,8 @@ function streetLife(ctx){
   var F = A.F, HOR = A.HOR, CAMH = A.CAMH, coarse = !!(window.matchMedia && matchMedia("(pointer: coarse)").matches);
   var cv = coverCanvas(ctx), g = cv.getContext("2d"), K = 1, Z = null, ST = null, MW = 800, MH = 450;
   var scratch = document.createElement("canvas"), sg = scratch.getContext("2d"), mask = document.createElement("canvas"), mg = mask.getContext("2d");
-  var GRIT = new Float32Array(1024), p = 0, st = {i:0, j:0, t:0}, rain = .3, clear = 0, sunC = [0, 0, 0], skyC = [1, 1, 1], lampC = [1, .7, .4], fogC = [.6, .6, .6], fogK = 0, lamps = 0, shine = .3, T = 0, people = [], tram = null, nextTram = 9, nextWalker = 0, birds = null, rings = [], drips = [], R = Math.random, who = 0, bag = [];
-  function fit(){ K = Math.round(clamp((ctx.view.s || 1)*(window.devicePixelRatio || 1), .5, coarse ? 1.15 : 1.7)*20)/20; var w = Math.round(1600*K), h = Math.round(900*K); if(cv.width !== w || cv.height !== h){ cv.width = w; cv.height = h; } }
+  var GRIT = new Float32Array(1024), p = 0, st = {i:0, j:0, t:0}, rain = .3, clear = 0, sunC = [0, 0, 0], skyC = [1, 1, 1], lampC = [1, .7, .4], fogC = [.6, .6, .6], fogK = 0, lamps = 0, shine = .3, T = 0, people = [], tram = null, nextTram = 60*(6 + Math.random()*19), nextWalker = 0, birds = null, rings = [], drips = [], R = Math.random, bag = [];
+  function fit(){ K = Math.round(clamp((ctx.view.s || 1)*(window.devicePixelRatio || 1), .5, coarse ? 1.15 : 1.7)*20)/20; var w = Math.round(1600*K), h = Math.round(900*K); if(cv.width !== w || cv.height !== h){ cv.width = w; cv.height = h; scratch.width = Math.max(scratch.width, Math.ceil(480*K)); scratch.height = Math.max(scratch.height, Math.ceil(310*K)); mask.width = Math.max(mask.width, 242); mask.height = Math.max(mask.height, 157); } }
   for(var gi = 0; gi < 1024; gi++) GRIT[gi] = R();
   fit();
   // The colours of the moment.
@@ -5971,63 +6013,102 @@ function streetLife(ctx){
     c.fillStyle = "rgba(14,14,24," + (.42*k).toFixed(2) + ")"; c.beginPath(); c.moveTo(X(x - wide, z), Y(0, z)); c.lineTo(X(x + wide, z), Y(0, z)); c.lineTo(X(x + dx + wide*.8, z + dz*.86), Y(0, z + dz*.86)); c.lineTo(X(x + dx, z + dz), Y(0, z + dz)); c.lineTo(X(x + dx*.86 - wide*.8, z + dz*.86), Y(0, z + dz*.86)); c.closePath(); c.fill();
   }
   /* ---- people ---- */
-  // Where they go: in past the houses, over the crossing, to the library or out of it.
+  // Where they go, in metres: along the library, up and down the pavements, over the crossing, across the tracks to the library. on: the narrow stretches they use, and which way, so nobody meets head-on there; D is the library's doorway.
+  var IN1 = [[0, 42.5], [0, 47.2], [2.5, 48.3]], IN2 = [[0, 42.5], [0, 47.2], [-2.5, 48.3]], OUT1 = [[2.5, 48.3], [0, 47.2], [0, 42.5]], OUT2 = [[-2.5, 48.3], [0, 47.2], [0, 42.5]];
+  var WEST = [[-9, 41.5], [-11.5, 41.4], [-12.9, 40.5], [-14.5, 40.3], [-26, 40.3]], EAST = [[9, 41.5], [11.5, 41.4], [12.9, 40.5], [14.5, 40.3], [26, 40.3]], UPL = [[-11.6, 8.8], [-11.7, 19], [-12.7, 22.5], [-12.7, 27]], DOWNR = [[10.45, 27], [10.45, 19], [10.6, 16], [10.6, 8.8]];
+  function rev(a){ return a.slice().reverse(); }
   var WAYS = [
-    [[-24, 41.8], [25, 41.8]], [[25, 42.2], [9, 42.1], [-9, 42.1], [-24, 42.2]],
-    [[-14.5, 23.7], [-12.9, 25.8], [-12.3, 27.4], [-9.4, 28.4], [9.5, 28.4], [12.2, 29.2], [23, 29.8]], [[23, 29.6], [12.2, 28.9], [9.5, 28.0], [-9.4, 28.0], [-12.8, 28.8], [-23, 30.0]],
-    [[-23, 30.1], [-13.1, 29.6], [-12.7, 23], [-11.7, 19.6], [-11.4, 9.5]], [[-11.1, 9.5], [-11.3, 19], [-12.5, 23.2], [-12.8, 29.2], [-23, 29.9]],
-    [[23, 29.9], [11.9, 29.2], [10.55, 26], [10.5, 9.5]], [[10.75, 9.5], [10.8, 25.2], [10.5, 27.6], [12.2, 29.4], [23, 30.0]],
-    [[-24, 41.6], [-1.6, 41.6], [0, 42.4], [0, 45.7]], [[0, 45.7], [0, 42.4], [1.6, 41.6], [25, 41.6]], [[25, 41.9], [1.4, 41.9], [.1, 42.4], [0, 45.7]],
-    [[-11.2, 9.5], [-11.4, 19.4], [-12.4, 23.2], [-11.6, 28.6], [-8, 30.4], [-1.2, 41.2], [0, 42.4], [0, 45.7]], [[0, 45.7], [.1, 42.4], [1.2, 41.2], [8.2, 30.4], [10.7, 28], [10.6, 9.5]]
-  ], lastWay = -1;
-  function born(u){
-    if(!bag.length){ for(var i = 0; i < WHO.length; i++) bag.push(i); bag.sort(function(){ return R() - .5; }); }
-    var w = bag.pop(); if(people.some(function(q){ return q.w === WHO[w]; })) return;
-    var n; do n = Math.floor(R()*WAYS.length); while(n === lastWay); lastWay = n;
-    var W2 = WAYS[n], off = (R() - .5)*.5, L = 0, seg = []; for(i = 1; i < W2.length; i++){ var d = Math.hypot(W2[i][0] - W2[i - 1][0], W2[i][1] - W2[i - 1][1]); seg.push(d); L += d; }
-    var o = {w:WHO[w], way:W2, seg:seg, L:L, s:(u || 0)*L, off:off, v:1.12 + R()*.38, ph:R()*6, open:rain > .12 ? 1 : 0, face:1, view:"side", wait:0, hold:R()*2.5, door0:n === 2 || n === 9 || n === 12, door1:n === 8 || n === 10 || n === 11};
-    people.push(o);
-    if(o.w === WHO[4] && R() < .8) people.push({w:WHO[2], way:W2, seg:seg, L:L, s:o.s, off:off, v:o.v, ph:1, open:0, face:1, view:"side", wait:0, with:o, door0:o.door0, door1:o.door1});    // (with a child)
+    {p:rev(WEST).concat(EAST), on:{W:1, E:1}}, {p:[[26, 40.3], [14.5, 40.3], [12.9, 40.6], [11.5, 42.05], [-11.5, 42.05], [-12.9, 40.6], [-14.5, 40.3], [-26, 40.3]], on:{W:-1, E:-1}},
+    {p:UPL.concat([[-13.8, 29.9], [-26, 30]]), on:{LW:1}}, {p:[[-26, 30], [-13.8, 29.9], [-13.4, 27], [-13.4, 22.5], [-12.5, 19], [-12.4, 8.8]], on:{LW:-1}},
+    {p:rev(DOWNR).concat([[12, 29.1], [26, 29.2]]), on:{R:1, RE:1}}, {p:[[26, 29.2], [12, 29.1]].concat(DOWNR), on:{R:-1, RE:-1}},
+    {p:[[-26, 30], [-13.8, 29.9], [-11, 28.5], [-9.4, 28.35], [-7, 28.8], [7, 28.8], [9.5, 28.22], [12, 29.1], [26, 29.2]], on:{LW:-1, RE:1, Z:1}}, {p:[[26, 29.2], [12, 29.1], [9.5, 28.22], [7, 27.8], [-7, 27.8], [-9.4, 28.35], [-11, 28.5], [-13.8, 29.9], [-26, 30]], on:{RE:-1, LW:1, Z:-1}},
+    {p:UPL.concat([[-11.9, 30], [-11.9, 40.8], [-10.8, 41.6], [-8, 41.7], [-2, 41.8]], IN1), on:{D:1, CL:1}}, {p:OUT2.concat([[2, 41.8], [8, 41.7], [10.8, 41.6], [11.9, 40.8], [11.9, 30]], DOWNR), on:{D:-1, R:-1, CR:-1}},
+    {p:rev(DOWNR).concat([[11.9, 30], [11.9, 40.8], [10.8, 41.6], [8, 41.7], [2, 41.8]], IN2), on:{D:1, R:1, CR:1}}, {p:OUT1.concat([[3, 41.4]], EAST), on:{D:-1, E:1}}, {p:OUT2.concat([[-3, 41.6]], WEST), on:{D:-1, W:-1}},
+    {p:rev(WEST).concat([[-2, 41.7]], IN2), on:{D:1, W:1}}, {p:rev(EAST).concat([[2, 41.7]], IN1), on:{D:1, E:-1}}
+  ], TOSTOP = [{p:OUT1.concat([[-2.2, 41.5]]), on:{D:-1}}, {p:rev(WEST).concat([[-9.6, 41.4]]), on:{W:1}}], lastWay = null;
+  // Corners walked round, not turned on the spot.
+  function path(P){ for(var n = 0; n < 3; n++){ var Q = [P[0]]; for(var i = 0; i < P.length - 1; i++){ var a = P[i], b = P[i + 1]; Q.push([a[0]*.78 + b[0]*.22, a[1]*.78 + b[1]*.22], [a[0]*.22 + b[0]*.78, a[1]*.22 + b[1]*.78]); } Q.push(P[P.length - 1]); P = Q; } var at = [0]; for(i = 1; i < P.length; i++) at.push(at[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1])); return {p:P, at:at, L:at[at.length - 1]}; }
+  function free(w){ return !people.some(function(o){ for(var n in w.on) if(o.on[n] === -w.on[n]) return true; return false; }); }
+  function some(){
+    if(!bag.length){ for(var i = 0; i < WHO.length; i++) if(i !== 2) bag.push(i); bag.sort(function(){ return R() - .5; }); }
+    for(i = 0; i < bag.length; i++){ var w = WHO[bag[i]]; if(!people.some(function(q){ return q.w === w; })){ bag.splice(i, 1); return w; } } return null;
   }
-  function spot(o, s){ for(var i = 0; i < o.seg.length - 1 && s > o.seg[i]; i++) s -= o.seg[i]; var a = o.way[i], b = o.way[i + 1], t = Math.min(1, s/o.seg[i]), dx = (b[0] - a[0])/o.seg[i], dz = (b[1] - a[1])/o.seg[i]; return [a[0] + (b[0] - a[0])*t - dz*o.off*.0, a[1] + (b[1] - a[1])*t + Math.abs(dx)*o.off*.5, dx, dz]; }
+  function send(way, u, w){
+    w = w || some(); if(!w) return null; var pa = path(way.p), o = {w:w, way:pa, on:way.on || {}, s:(u || 0)*pa.L, v:1.08 + R()*.30, t:R(), go:1, open:rain > .12 ? 1 : 0, hold:R()*2.5, in:1};
+    look(o); if(o.z > 43.6) o.open = 0; o.hx = o.dx; o.hz = o.dz; people.push(o);
+    if(w === WHO[4] && R() < .8 && !people.some(function(q){ return q.w === WHO[2]; })){ var c = {w:WHO[2], on:{}, t:R(), go:1, open:0, hold:0, in:1, with:o}; people.push(c); beside(c, 1); }    // (with a child)
+    return o;
+  }
+  function born(u){ var l = WAYS.filter(function(w){ return w !== lastWay && free(w) && (clear > .5 || w.p[0][1] < 60); }); if(!l.length) return; var w = l[Math.floor(R()*l.length)]; lastWay = w; var o = send(w, u); if(o && u && o.z > 30.2 && o.z < 40.3){ o.s = 0; look(o); o.hx = o.dx; o.hz = o.dz; } }
+  function look(o){ var P = o.way.p, at = o.way.at, i = o.i || 1; while(i < at.length - 1 && at[i] < o.s) i++; o.i = i; var a = P[i - 1], b = P[i], d = at[i] - at[i - 1] || 1, t = Math.min(1, Math.max(0, (o.s - at[i - 1])/d)); o.x = a[0] + (b[0] - a[0])*t; o.z = a[1] + (b[1] - a[1])*t; o.dx = (b[0] - a[0])/d; o.dz = (b[1] - a[1])/d; if(o.off){ o.x += o.hz*o.off; o.z -= o.hx*o.off; } }
+  function beside(c, dt){
+    var o = c.with, ax = Math.abs(o.x), tight = ax > 10.4 && o.z > 39.5 || o.z > 43 || ax > 8 && o.z > 26.8 && o.z < 30.6 || o.x > 9 && o.z < 28 ? 1 : 0, s = o.s, i = o.i; c.q = c.q === undefined ? tight : c.q + (tight - c.q)*Math.min(1, dt*2.2);
+    var x = o.x - o.hz*.52, z = o.z + o.hx*.52, hx = o.hx, hz = o.hz; if(c.q > .001){ var b = {way:o.way, s:Math.max(0, s - .72), off:o.off, hx:hx, hz:hz}; look(b); x += (b.x - x)*c.q; z += (b.z - z)*c.q; if(c.q > .5){ hx = b.dx; hz = b.dz; } }
+    var a = Math.atan2(c.hz === undefined ? hz : c.hz, c.hx === undefined ? hx : c.hx), da = Math.atan2(hz, hx) - a; a += Math.atan2(Math.sin(da), Math.cos(da))*(c.hx === undefined ? 1 : Math.min(1, dt*5)); c.x = x; c.z = z; c.hx = Math.cos(a); c.hz = Math.sin(a); c.sun = o.sun; }
+  // The tram stop: they line up at the sign, and get on when the tram stands in front of them.
+  var STOP = -6.6, line = [], lineWho = 0;
+  function lineUp(any){ var k = line.length; if(k > 3) return false; var w = TOSTOP[R() < .5 ? 0 : 1]; if(!free(w)) w = TOSTOP[w === TOSTOP[0] ? 1 : 0]; if(!any && !free(w)) return false; var x = -5.2 - .85*k, o = send({p:w.p.concat([[x + (w === TOSTOP[0] ? .5 : -.5), 40.95], [x, 40.6]]), on:w.on}); if(o){ o.line = k; line.push(o); } return !!o; }
+  function inLane(o){ return o.z > 30.55 && o.z < 40.15; }
   function step(dt){
     var want = Math.round(lerp(9, 6, smooth(.55, 1, rain))*(coarse ? .75 : 1));
     if(people.length < want && T >= nextWalker){ born(0); nextWalker = T + 1.5 + R()*5; }
-    people = people.filter(function(o){ return o.s < o.L && !(o.with && people.indexOf(o.with) < 0); });
+    people = people.filter(function(o){ return !o.gone && !(o.with && o.with.gone); });
+    var lane = !tram && nextTram - T > 12;      // nobody crosses the tracks with a tram about
     people.forEach(function(o){
-      var hurry = 1 + .30*smooth(.6, 1, rain), v = o.v*hurry;
-      var wantOpen = rain > .12 ? 1 : 0; if(o.hold > 0 && wantOpen !== Math.round(o.open)) o.hold -= dt; else{ o.open = clamp(o.open + (wantOpen ? 1 : -1)*dt*1.4); if(o.open === wantOpen) o.hold = R()*3; }
-      if(o.with){ o.s = o.with.s; o.ph += dt*v*5.6; o.pos = o.with.pos; o.sun = o.with.sun; return; }
-      var here = spot(o, o.s), next = spot(o, o.s + .7);
-      // nobody steps out in front of the tram
-      o.wait = !!tram && tram.v > .3 && (here[1] < 31.2 && next[1] >= 31.2 || here[1] > 39.2 && next[1] <= 39.2) && Math.abs(tram.x - here[0]) < 17 ? 1 : 0;
-      if(!o.wait){ o.s += v*dt; o.ph += dt*v*3.9; }
-      o.sun = (o.sun === undefined ? sunAt(here[0], here[1]) : o.sun + (sunAt(here[0], here[1]) - o.sun)*Math.min(1, dt*4)); o.pos = here; o.gone = Math.min(1, o.door0 ? o.s/.8 : 1, o.door1 ? (o.L - o.s)/.8 : 1);
+      var wantOpen = rain > .12 && !(o.way && o.z > 43.4) ? 1 : 0; if(o.hold > 0 && wantOpen !== Math.round(o.open) && o.z < 43) o.hold -= dt; else{ o.open = clamp(o.open + (wantOpen ? 1 : -1)*dt*1.5); if(o.open === wantOpen) o.hold = R()*3; }
+      o.in = Math.min(1, o.in + dt*1.5);
+      if(o.with){ o.go = o.with.go; o.t += dt*o.with.now/(STRIDE*.66); beside(o, dt); return; }
+      var v = o.v*(1 + .14*smooth(.6, 1, rain)), stop = o.s >= o.way.L, aside = 0;
+      if(!stop && !lane){ var z2 = o.z + o.dz*.5; if(!inLane(o) && !o.alight && z2 > 30.55 && z2 < 40.15 && !o.aboard) stop = true; }
+      // not through one another
+      o.push = Math.max(0, (o.push || 0) - dt); var v0 = v;
+      if(!stop && !o.push) people.forEach(function(q){ if(q === o || q.with || q.line !== undefined && q.s >= q.way.L) return; var ex = q.x - o.x, ez = q.z - o.z, d = Math.hypot(ex, ez); if(d > 3.2 || d < .01) return; var ah = (ex*o.hx + ez*o.hz)/d, same = q.hx*o.hx + q.hz*o.hz, sd = Math.abs(ex*o.hz - ez*o.hx);
+        if(same > .4){ if(d < 1.15 && (ah > .6 || ah > -.2 && sd < .55 && people.indexOf(q) < people.indexOf(o))) v = Math.min(v, (q.now || 0)*(d < .8 ? .6 : 1)); }
+        else if(same < -.35){ if(ah > -.1 && sd < .8 + (o.off || 0)) aside = .36; }
+        else if(d < 1.7 && ah > .1 && people.indexOf(q) < people.indexOf(o)) v *= .25; });
+      if(v < v0*.3){ if((o.held = (o.held || 0) + dt) > 1.6){ o.held = 0; o.push = 2.5; } }else o.held = Math.max(0, (o.held || 0) - dt);      // (and nobody waits for ever for somebody who's waiting for them)
+      o.off = (o.off || 0) + (aside - (o.off || 0))*Math.min(1, dt*2.4);
+      o.now = (o.now || 0) + ((stop ? 0 : v) - (o.now || 0))*Math.min(1, dt*6); if(stop && o.now < .03) o.now = 0;
+      if(!stop || o.s < o.way.L){ o.s = Math.min(o.way.L, o.s + o.now*dt); } else o.now = 0;
+      o.t += dt*o.now/STRIDE; o.go = Math.max(0, Math.min(1, o.go + (o.now > .12 ? 1 : -1)*dt*3.5)); look(o);
+      var tx = o.dx, tz = o.dz; if(o.line !== undefined && o.s > o.way.L - .25 && !o.aboard){ tx = .97; tz = -.24; }
+      var a = Math.atan2(o.hz, o.hx), b = Math.atan2(tz, tx), da = Math.atan2(Math.sin(b - a), Math.cos(b - a)); a += da*Math.min(1, dt*5); o.hx = Math.cos(a); o.hz = Math.sin(a);
+      o.sun = o.sun === undefined ? sunAt(o.x, o.z) : o.sun + (sunAt(o.x, o.z) - o.sun)*Math.min(1, dt*4);
+      if(o.s >= o.way.L && (o.line === undefined || o.aboard)) o.gone = true;
     });
+    line = line.filter(function(o){ return !o.gone; });
   }
   function walker(o){
-    if(!o.pos) return; var q = o.pos, x = q[0], z = q[1], w = o.w, s = F/z*(w.small || 1), side = Math.abs(q[2]) > .45, view = side ? "side" : q[3] < 0 ? "front" : "back", face = q[2] < 0 ? -1 : 1;
-    if(o.with){ x += side ? -.62*face : .52; z += side ? -.22 : .05; s = F/z*w.small; }
-    var up = floorAt(x, z), cx = X(x, z), fy = Y(up, z), h = 2.36*s, dog = w.dog && side, C = paints(z, byLamp(x, z)*.8, o.sun === undefined ? o.sun = sunAt(x, z) : o.sun), ws = o.wait ? Object.assign({still:1}, w) : w;
-    if(cx < -h || cx > 1600 + h || fy - h > 900) return;
-    place(cx - .85*s - (dog && face > 0 ? 0 : dog ? 1.4*s : 0), fy - h, cx + .85*s + (dog && face > 0 ? 1.4*s : 0), up > .02 ? fy + 3 : fy + h*.92, fy, z, function(c, flip){
-      if(!flip){ shadow(c, x, z, cx, fy, s, o.sun, 1.62, .17); }
-      c.save(); c.translate(cx, fy); c.scale(s*face, flip ? s : -s); drawWalker(c, ws, o.ph, view, o.open, C, s*K > 34);
-      if(dog){ c.strokeStyle = C([.12, .05, .04], 1); c.lineWidth = .014; c.beginPath(); c.moveTo(.1, .86); c.quadraticCurveTo(.55, .40, .99, .42); c.stroke(); c.translate(.80, 0); drawDog(c, o.wait ? 0 : o.ph*1.9, C, w.dog); }
-      c.restore();
+    var x = o.x, z = o.z, w = o.w, m = Math.hypot(x, z), s = F/z*(w.small || 1), fr = (o.hx*z - o.hz*x)/m, fc = -(o.hx*x + o.hz*z)/m, tilt = CAMH/z*.9, up = floorAt(x, z), cx = X(x, z), fy = Y(up, z), h = 2.42*s, dog = w.dog;
+    var C = paints(z, byLamp(x, z)*.8, o.sun === undefined ? o.sun = sunAt(x, z) : o.sun), wide = dog ? 1.5 : .85; if(cx < -h || cx > 1600 + h || fy - h > 900) return;
+    place(cx - wide*s, fy - h, cx + wide*s, up > .02 ? fy + 4 : fy + h*.92, fy + (up > .02 ? 3 : 0), z, function(c, flip){
+      if(!flip) shadow(c, x, z, cx, fy, s, o.sun, 1.62, .17);
+      c.save(); c.translate(cx, fy); c.scale(s, flip ? s : -s); var tl = flip ? -tilt : tilt;
+      function hound(){ var dx = .95*fr, dy = -.95*fc*tl; c.strokeStyle = C([.12, .05, .04], 1); c.lineWidth = .014; c.beginPath(); c.moveTo(.1*fr - .19*fc*-1, .84); c.quadraticCurveTo(dx*.6, .42 + dy*.6, dx + .15*fr, .42 + dy); c.stroke(); c.save(); c.translate(dx, dy); c.scale((fr < 0 ? -1 : 1)*Math.max(.42, Math.abs(fr)), 1); drawDog(c, o.go > .1 ? o.t*9.5 : 0, C, w.dog); c.restore(); }
+      if(dog && fc < 0) hound(); drawWalker(c, w, o.t, o.go, fr, fc, tl, o.open, C); if(dog && fc >= 0) hound(); c.restore();
       // a little shade on the far side and towards the ground
-      if(!flip){ c.globalCompositeOperation = "source-atop"; var gr = c.createLinearGradient(cx - .3*s, fy - 1.2*s, cx + .34*s, fy - .9*s); gr.addColorStop(0, "rgba(10,12,22,0)"); gr.addColorStop(.5, "rgba(10,12,22,.04)"); gr.addColorStop(1, "rgba(10,12,22,.30)"); c.fillStyle = gr; c.fillRect(cx - .5*s, fy - 1.82*s, s, 1.80*s); gr = c.createLinearGradient(0, fy - 1.1*s, 0, fy); gr.addColorStop(0, "rgba(10,12,22,0)"); gr.addColorStop(1, "rgba(10,12,22,.26)"); c.fillStyle = gr; c.fillRect(cx - .8*s, fy - 1.1*s, 1.6*s, 1.08*s); c.globalCompositeOperation = "source-over"; }
-    }, up > .02 ? 0 : shine*(z < 30.6 && Math.abs(x) > 9 ? .40 : .52), clamp(o.gone === undefined ? 1 : o.gone));
+      if(!flip){ c.globalCompositeOperation = "source-atop"; var gr = c.createLinearGradient(0, fy - 1.0*s, 0, fy); gr.addColorStop(0, "rgba(10,12,22,0)"); gr.addColorStop(1, "rgba(10,12,22,.24)"); c.fillStyle = gr; c.fillRect(cx - .8*s, fy - 1.0*s, 1.6*s, 1.0*s); c.globalCompositeOperation = "source-over"; }
+    }, up > .02 ? 0 : shine*(z < 30.6 && Math.abs(x) > 9 ? .40 : .52), o.in);
   }
 
   /* ---- the tram ---- */
-  function callTram(){ if(tram) return; var r = R() < .5; tram = {dir:r ? 1 : -1, z:r ? 34.0 : 36.8, x:r ? -33 : 33, v:6.2, stop:(r ? -1 : 1)*(1.5 + R()*2.5), wait:0, done:false, spark:0}; }
+  // Every 25 to 30 minutes. People gather at the stop a couple of minutes before; it waits for anyone still on the tracks.
+  function callTram(){ var r = R() < .5; tram = {dir:r ? 1 : -1, z:r ? 34.0 : 36.8, x:r ? -33 : 33, v:6.2, stop:STOP, wait:0, off:1 + Math.floor(R()*3), done:false, spark:0}; }
   function runTram(dt){
-    if(!tram){ if(T >= nextTram) callTram(); return; }
+    if(!tram){
+      var left0 = nextTram - T; if(left0 < 170 && left0 > 35 && T >= lineWho) lineWho = T + (lineUp() ? 26 + R()*22 : 2);
+      if(left0 <= 0 && !people.some(inLane)) callTram(); return;
+    }
     var t = tram, left = (t.stop - t.x)*t.dir;
-    if(!t.done){ t.v = Math.min(6.2, Math.sqrt(Math.max(0, 2*.95*left))); if(left < .04){ t.v = 0; t.wait += dt; if(t.wait > 6.5) t.done = true; } else t.v = Math.max(.12, t.v); } else t.v = Math.min(6.5, t.v + dt*1.0);
+    if(!t.done){ t.v = Math.min(6.2, Math.sqrt(Math.max(0, 2*.95*left))); if(left < .04){
+      t.v = 0; t.wait += dt;
+      // on they get, one after another, at the side we can't see
+      line.forEach(function(o, k){ if(!o.aboard && o.s >= o.way.L - .05 && t.wait > 1 + k*.9){ o.aboard = true; o.way = path([[o.x, o.z], [o.x - .3, o.z - .8], [o.x - .4, t.z + 1.45]]); o.i = 1; o.s = 0; } });
+      if(t.off > 0 && t.wait > 3.2 + t.off*.8){ t.off--; var x = -10.8 + R()*1.2 + t.off*.9, w = [{p:[[x, t.z + 1.45], [x + .2, 40.9], [x + 1.5, 41.6], [-2, 41.8]].concat(IN1), on:{D:1}}, {p:[[x, t.z + 1.45], [x + .2, 40.9], [x + 1.5, 41.4]].concat(EAST), on:{E:1}}, {p:[[x, t.z + 1.45], [x - .1, 40.5], [-14, 40.3], [-26, 40.3]], on:{W:-1}}][Math.floor(R()*3)], o = send(w); if(o) o.alight = true; }
+      if(t.wait > 7.5 && t.off <= 0 && !line.some(function(o){ return o.aboard; }) && !people.some(function(o){ return o.alight && inLane(o); }) || t.wait > 20) t.done = true;
+    }else t.v = Math.max(.12, t.v); }else t.v = Math.min(6.5, t.v + dt*1.0);
     t.x += t.v*t.dir*dt; t.spark = Math.max(0, t.spark - dt*7); if(t.v > 2 && R() < dt*.35) t.spark = 1;
-    if(t.x*t.dir > 34){ tram = null; nextTram = T + 70 + R()*130; }
+    if(t.x*t.dir > 34){ tram = null; nextTram = T + 60*(25 + R()*5); lineWho = 0; }
   }
   function showTram(){
     var t = tram, zn = t.z - 1.12, zf = t.z + 1.12, C = paints(t.z, .25, .8), lit = clamp(lamps*1.15 + .1), x0 = X(t.x - 6.4, zn), x1 = X(t.x + 6.4, zn), feet = Y(0, zn);
@@ -6070,7 +6151,7 @@ function streetLife(ctx){
         b.rest -= dt; if(b.rest > 0){ b.peck = b.pk ? Math.max(0, Math.sin(b.t*9))*.95 : 0; b.bob = 0; }
         else{ if(b.go === undefined || b.go <= 0){ b.go = .5 + R()*1.4; b.dir = R() < .5 ? -1 : 1; if(b.x < -4.5) b.dir = 1; if(b.x > 5) b.dir = -1; b.dz = (R() - .5)*.25; } b.go -= dt; b.peck = 0; b.ph += dt*14; b.bob = Math.sin(b.ph); b.x += b.dir*dt*.42; b.z = clamp(b.z + b.dz*dt, 16.5, 26); if(b.go <= 0){ b.rest = .8 + R()*3.5; b.pk = R() < .7; } }
         // they scatter from anyone walking through
-        if(people.some(function(o){ return o.pos && Math.abs(o.pos[0] - b.x) < 1.6 && Math.abs(o.pos[1] - b.z) < 1.2; })){ b.mode = "in"; b.t = .9; b.a = [b.x, 2.2, b.z]; b.tx = clamp(b.x + (R() - .5)*5, -5, 6); b.tz = 17 + R()*6; }
+        if(people.some(function(o){ return Math.abs(o.x - b.x) < 1.6 && Math.abs(o.z - b.z) < 1.2; })){ b.mode = "in"; b.t = .9; b.a = [b.x, 2.2, b.z]; b.tx = clamp(b.x + (R() - .5)*5, -5, 6); b.tz = 17 + R()*6; }
       }
     });
     if(birds.every(function(b){ return b.mode === "off" && b.t > 5; })) birds = null;
@@ -6082,7 +6163,7 @@ function streetLife(ctx){
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.clearRect(0, 0, cv.width, cv.height);
     if(!Z) return;
     if(rain > .06 && ctx.motion) showRain();
-    var l = people.filter(function(o){ return o.pos; }).map(function(o){ return [o.pos[1] + (o.with ? -.1 : 0), walker, o]; }); if(tram) l.push([tram.z, showTram, tram]); if(birds) birds.forEach(function(b){ l.push([b.z, pigeon, b]); });
+    var l = people.map(function(o){ return [o.z, walker, o]; }); if(tram) l.push([tram.z, showTram, tram]); if(birds) birds.forEach(function(b){ l.push([b.z, pigeon, b]); });
     l.sort(function(a, b){ return b[0] - a[0]; }).forEach(function(q){ q[1](q[2]); });
   }
   var raf = 0, last = 0, acc = 0, gap = coarse ? .040 : .030;
@@ -6100,13 +6181,15 @@ function streetLife(ctx){
     read:function(pic){
       var c = document.createElement("canvas"); c.width = MW; c.height = MH; var cx = c.getContext("2d", {willReadFrequently:true}); cx.imageSmoothingEnabled = false; cx.drawImage(pic, 0, 0, MW, MH); var D = cx.getImageData(0, 0, MW, MH).data; Z = new Float32Array(MW*MH); ST = new Uint8Array(MW*MH);
       for(var i = 0; i < MW*MH; i++){ Z[i] = (D[i*4]*256 + D[i*4 + 1])/200; ST[i] = D[i*4 + 2] > 127 ? Math.max(1, (D[i*4 + 2] - 128)*2) : 0; }
+      // (the library's doors stand open: there's a hall behind them to walk into)
+      var dx0 = Math.round((800 - F*1.10/46)/2), dx1 = Math.round((800 + F*1.10/46)/2), dy0 = Math.round((HOR - F*(3.14 - CAMH)/46)/2), dy1 = Math.round((HOR + F*(CAMH - .80)/46)/2); for(var yy = dy0; yy <= dy1; yy++) for(var xx = dx0; xx <= dx1; xx++) if(Z[yy*MW + xx] > 45.95 && Z[yy*MW + xx] < 47.5) Z[yy*MW + xx] = 60;
       // somebody's already about when you look
-      for(i = 0; i < 7; i++) born(.12 + .7*R()); people.forEach(function(o){ if(!o.with) o.pos = spot(o, o.s); else o.pos = spot(o.with, o.with.s); o.gone = 1; });
+      for(i = 0; i < 7; i++) born(.12 + .7*R());
       cv.style.visibility = ""; if(cv.animate) cv.animate([{opacity:0}, {opacity:1}], {duration:900}); draw(); wake();
     },
     fit:function(){ fit(); draw(); },
-    tram:function(){ if(ctx.lively()){ callTram(); wake(); } },
-    update:function(np, ns, r, cl){ p = np; st = ns; rain = r; clear = cl; tint(); if(!ctx.motion){ tram = null; people.forEach(function(o){ o.open = r > .12 ? 1 : 0; }); } draw(); wake(); },
+    tram:function(){ if(!ctx.lively() || tram) return; for(var k = line.length; k < 3; k++){ lineUp(true); var o = line[k]; if(o){ o.s = o.way.L; look(o); o.hx = .97; o.hz = -.24; o.go = o.in = 0; } } nextTram = T; wake(); },
+    update:function(np, ns, r, cl){ p = np; st = ns; rain = r; clear = cl; tint(); if(!ctx.motion){ if(tram){ tram = null; nextTram = T + 60*(25 + R()*5); } people.forEach(function(o){ o.open = r > .12 ? 1 : 0; }); } draw(); wake(); },
     destroy:function(){ cancelAnimationFrame(raf); cv.remove(); scratch.width = mask.width = 0; }
   };
 }
@@ -6146,13 +6229,15 @@ function buildRain(ctx){
   var I = .3, clear = 0, R2 = rng(88), lastP = 0, cur = null;
   function strike(){
     if(ctx.thumb || !flash.animate) return;
-    var x = 520 + R2()*560, y = 20, d = "M" + f1(x) + " " + y, d2 = ""; glare.setAttribute("cx", f1(x)); glare.setAttribute("cy", 190); bolt.textContent = "";
+    var x = 400 + R2()*800, y = 20, big = R2() < .6, far = big ? .75 + .25*R2() : .40 + .35*R2(), d = "M" + f1(x) + " " + y, d2 = ""; glare.setAttribute("cx", f1(x)); glare.setAttribute("cy", 190); bolt.textContent = "";
     while(y < 372){ y += 12 + R2()*20; x += (R2() - .5)*32; d += "L" + f1(x) + " " + f1(y); if(R2() < .16){ var bx = x, by = y, s = R2() < .5 ? -1 : 1; d2 += "M" + f1(bx) + " " + f1(by); for(var q = 0; q < 4; q++){ bx += s*(6 + R2()*13); by += 9 + R2()*14; d2 += "L" + f1(bx) + " " + f1(by); } } }
-    if(R2() < .7){ el("path", {d:d + d2, stroke:"#bccbff", "stroke-width":9, fill:"none", opacity:.16, "stroke-linejoin":"round"}, bolt); el("path", {d:d, stroke:"#dfe6ff", "stroke-width":3.6, fill:"none", opacity:.5, "stroke-linejoin":"round"}, bolt); el("path", {d:d2, stroke:"#e6ebff", "stroke-width":.9, fill:"none", opacity:.8, "stroke-linejoin":"round"}, bolt); el("path", {d:d, stroke:"#fff", "stroke-width":1.5, fill:"none", "stroke-linejoin":"round"}, bolt); }
+    if(big){ el("path", {d:d + d2, stroke:"#bccbff", "stroke-width":9, fill:"none", opacity:.16, "stroke-linejoin":"round"}, bolt); el("path", {d:d, stroke:"#dfe6ff", "stroke-width":3.6, fill:"none", opacity:.5, "stroke-linejoin":"round"}, bolt); el("path", {d:d2, stroke:"#e6ebff", "stroke-width":.9, fill:"none", opacity:.8, "stroke-linejoin":"round"}, bolt); el("path", {d:d, stroke:"#fff", "stroke-width":1.5, fill:"none", "stroke-linejoin":"round"}, bolt); }
     var fr = [{opacity:0}, {opacity:1, offset:.06}, {opacity:.2, offset:.2}, {opacity:.85, offset:.3}, {opacity:.35, offset:.5}, {opacity:0}];
-    boltS.animate(fr, {duration:780}); flash.animate(fr.map(function(f){ return Object.assign({}, f, {opacity:f.opacity*.17}); }), {duration:780});
+    function dim(k){ return fr.map(function(f){ return Object.assign({}, f, {opacity:f.opacity*k}); }); }
+    var ms = 700 + R2()*400; boltS.animate(dim(far), {duration:ms}); flash.animate(dim(.15*far), {duration:ms});
   }
-  (function loop(){ ctx.later(function(){ if(ctx.lively() && I > .88) strike(); loop(); }, 18000 + R2()*45000); })();
+  // Every few seconds while it pours.
+  (function loop(){ ctx.later(function(){ if(ctx.lively() && I > .84) strike(); loop(); }, 4000 + R2()*6000); })();
 
   var cache = artCacheFor(RAIN_SPEC, artScale(ctx));
   function frame(i){ return cache.frames[i] || cache.low[i]; }
@@ -6275,7 +6360,7 @@ function camel(p){
   var ha = -.20 + (-.78 + .20)*dk + nod + (p.look || 0), hx = Math.cos(ha), hy = Math.sin(ha), chew = .008*Math.sin(t*5.2)*(1 - dk)*(1 - w);
   bone(o, x, y, 0, .112, x + hx*.17, y + hy*.17, 0, .098, FUR); bone(o, x + hx*.17, y + hy*.17, 0, .092, x + hx*.40, y + hy*.40 + chew, 0, .062, SKIN);
   ball(o, x + hx*.42, y + hy*.42 - .012 + chew, 0, .058, SKIN);
-  [-1, 1].forEach(function(s){ ball(o, x + hx*.15 - hy*.055, y + hy*.15 + hx*.055, s*.088, .020, EYE); bone(o, x - .03 - hy*.07, y + .085, s*.07, .030, x - .07, y + .155, s*.10, .020, FUR); });
+  [-1, 1].forEach(function(s){ bone(o, x - .03 - hy*.07, y + .085, s*.07, .030, x - .07, y + .155, s*.10, .020, FUR); });
   if(p.kit){
     // A saddle cloth over the hump, with packs or a rider.
     [-1, 1].forEach(function(s){ bone(o, -.26, Y(-.2, 1.52), s*.27, .12, .16, Y(.1, 1.52), s*.28, .12, RED); bone(o, -.24, Y(-.2, 1.30), s*.35, .10, .14, Y(.1, 1.30), s*.36, .10, p.kit === "load" ? CREAM : RED); if(p.kit === "load"){ bone(o, -.34, Y(-.3, 1.44), s*.42, .19, .22, Y(.2, 1.44), s*.42, .19, CREAM); bone(o, -.2, Y(-.2, 1.74), s*.2, .13, .1, Y(.1, 1.74), s*.2, .13, WOOL); } });
