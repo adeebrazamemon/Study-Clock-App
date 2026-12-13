@@ -535,12 +535,12 @@
 
   /* A newer build of the Android app is ready (see showUpdate). */
   .upd{position:fixed;left:50%;bottom:calc(72px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:41;
-    display:flex;align-items:center;gap:16px;max-width:calc(100% - 24px);box-sizing:border-box;padding:9px 10px 9px 18px;
+    display:flex;align-items:center;gap:clamp(9px,3.4vw,16px);max-width:calc(100% - 16px);box-sizing:border-box;padding:9px 10px 9px 18px;
     background:var(--surface);border:1px solid var(--line);border-radius:999px;box-shadow:0 12px 30px -10px rgba(0,0,0,.5);
     font-size:14px;color:var(--ink);white-space:nowrap}
   .upd[hidden],body.fs .upd{display:none}
   .upd.busy{padding-right:18px}
-  .upd button.primary{min-width:0;padding:8px 18px;border-radius:999px;font-size:14px}
+  .upd button.primary{min-width:0;padding:8px 16px;border-radius:999px;font-size:14px}
   .upd .linklike{font-size:13.5px;padding:8px 2px;text-decoration:none}
 
   /* ---------- dialogs ---------- */
@@ -10707,18 +10707,17 @@ window.__update = function(u){ upd = u || {state:"none"}; showUpdate(); };
 function showUpdate(){
   if(!NATIVE) return;
   var s = upd.state, busy = s === "loading" || s === "installing", show = !running && (busy || s === "failed" || (s === "ready" && updLater !== upd.code));
-  var key = [s, upd.name, upd.pct, show, updAsked].join("|"); if(key === updShown) return; updShown = key;
-  var newer = "App version " + upd.name !== document.getElementById("appversion").textContent;   // (or a fix under the same number)
+  var key = [s, upd.pct, show, updAsked].join("|"); if(key === updShown) return; updShown = key;
   document.getElementById("upd").hidden = !show;
   document.getElementById("upd").classList.toggle("busy", busy);
   document.getElementById("upd-t").textContent = s === "loading" ? "Downloading " + (upd.pct || 0) + "%" : s === "installing" ? "Installing\u2026"
-    : s === "failed" ? "Couldn't update" : newer ? "Version " + upd.name + " is ready" : "An update is ready";
+    : s === "failed" ? "Couldn't update" : "A newer version is available";
   document.getElementById("upd-go").textContent = s === "failed" ? "Try again" : "Update";
   document.getElementById("upd-go").hidden = document.getElementById("upd-later").hidden = busy;
   var b = document.getElementById("upd-check");
   b.disabled = busy || s === "checking";
   b.textContent = s === "checking" ? "Checking\u2026" : s === "offline" ? "No connection" : s === "loading" ? "Downloading " + (upd.pct || 0) + "%"
-    : s === "installing" ? "Installing\u2026" : s === "failed" ? "Couldn't update. Try again" : s === "ready" || s === "allow" ? (newer ? "Update to " + upd.name : "Update")
+    : s === "installing" ? "Installing\u2026" : s === "failed" ? "Couldn't update. Try again" : s === "ready" || s === "allow" ? "Update now"
     : updAsked ? "Up to date" : "Check for updates";
 }
 if(NATIVE && window.AndroidTimer.checkUpdate){

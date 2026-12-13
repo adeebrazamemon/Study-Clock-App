@@ -57,15 +57,12 @@ public class UpdateReceiver extends BroadcastReceiver {
             ch.enableVibration(false);
             nm.createNotificationChannel(ch);
         }
-        String name = "";
-        try { name = " " + c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionName; }
-        catch (Exception e) { /* without the number, then */ }
         PendingIntent open = PendingIntent.getActivity(c, 0,
                 new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         Notification n = new NotificationCompat.Builder(c, CHANNEL)
                 .setSmallIcon(R.drawable.ic_stat_timer)
-                .setContentTitle("Updated to" + (name.isEmpty() ? " the new version" : name))
+                .setContentTitle("Study Clock is updated")
                 .setContentText("Tap to open")
                 .setContentIntent(open)
                 .setAutoCancel(true)
