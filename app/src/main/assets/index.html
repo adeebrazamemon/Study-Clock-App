@@ -5245,19 +5245,21 @@ function streetLife(ctx){
   function floorAt(x, z){ return Math.abs(x) < 7.9 && z > 42.5 ? Math.min(.8, Math.max(0, (z - 42.5)/.30*.16)) : 0; }
 
   /* Something drawn by draw(g, flipped) inside a box of the picture, hidden
-     where the city stands nearer than z; its reflection only on the street. */
+     where the city stands nearer than z: all of it, feet and reflection too.
+     What stands between us and somebody stands between them and the puddle. */
   function place(x0, y0, x1, y1, feet, z, draw, mirror, alpha){
     x0 = Math.max(0, Math.floor(x0)); x1 = Math.min(1600, Math.ceil(x1)); y0 = Math.max(0, Math.floor(y0)); y1 = Math.min(900, Math.ceil(y1)); var w = x1 - x0, h = y1 - y0; if(w < 2 || h < 2) return;
     var pw = Math.ceil(w*K), ph = Math.ceil(h*K); if(scratch.width < pw || scratch.height < ph){ scratch.width = Math.max(scratch.width, pw); scratch.height = Math.max(scratch.height, ph); }
     sg.setTransform(1, 0, 0, 1, 0, 0); sg.globalCompositeOperation = "source-over"; sg.globalAlpha = 1; sg.clearRect(0, 0, pw + 1, ph + 1);
     if(mirror > .01){ var sp = Math.max(1, (y1 - feet)*.016); for(var q = 0; q < 3; q++){ sg.setTransform(K, 0, 0, K, -x0*K, (-y0 + (q - .5)*sp)*K); sg.globalAlpha = mirror*[.60, .44, .34][q]; draw(sg, true); } }
     sg.setTransform(K, 0, 0, K, -x0*K, -y0*K); sg.globalAlpha = 1;
-    var mx0 = x0 >> 1, my0 = y0 >> 1, mw = Math.min(MW, (x1 + 1) >> 1) - mx0, mh = Math.min(MH, (y1 + 1) >> 1) - my0, img = mg.createImageData(mw, mh), D = img.data, any = false, zz = z - .35, ft = Math.max(0, Math.min(mh, Math.round(feet/2) - my0)), x, y, j, iy, len = Math.max(8, mh - ft);
-    // The wet street: a mirror where water stands, broken up by the stones elsewhere, fainter the further it reaches.
-    if(mirror > .01){ for(y = ft, j = 3 + ft*mw*4; y < mh; y++){ iy = (my0 + y)*MW + mx0; var fall = 1 - .62*(y - ft)/len; for(x = 0; x < mw; x++, j += 4){ var wt = ST[iy + x]; D[j] = wt ? 255 - fall*(62 + wt*.75 + (255 - wt)*.30*GRIT[(iy + x*7) & 1023]) : 255; } } maskOut(img, mw, mh, mx0, my0, x0, y0); D.fill(0); }
+    var mx0 = x0 >> 1, my0 = y0 >> 1, mw = Math.min(MW, (x1 + 3) >> 1) - mx0, mh = Math.min(MH, (y1 + 3) >> 1) - my0, img = mg.createImageData(mw, mh), D = img.data, any = false, zz = z - .35, ft = Math.max(0, Math.min(mh, Math.round(feet/2) - my0)), x, y, j, iy, len = Math.max(8, mh - ft);
+    // The wet street: a mirror where water stands, broken up by the stones elsewhere, fainter the further it reaches. (z0 is how far off whatever hides the thing itself is, as high above its feet as this is below.)
+    if(mirror > .01){ var t0 = 9e9, t1 = 0; if(tram && z > tram.z + 1.2){ t0 = X(tram.x - 5.95, tram.z - 1.12)/2 - mx0 - 1; t1 = X(tram.x + 5.95, tram.z - 1.12)/2 - mx0; }      // (and the tram hides them just as well)
+      for(y = ft, j = 3 + ft*mw*4; y < mh; y++){ iy = (my0 + y)*MW + mx0; var fall = 1 - .62*(y - ft)/len, up = 2*ft - 1 - y, i0 = (my0 + Math.max(0, up))*MW + mx0; for(x = 0; x < mw; x++, j += 4){ var wt = ST[iy + x], z0 = Z[i0 + x]; D[j] = wt && GR[iy + x] && z0 >= zz && (x < t0 || x > t1) ? 255 - fall*(62 + wt*.75 + (255 - wt)*.30*GRIT[(iy + x*7) & 1023]) : 255; } } maskOut(img, mw, mh, mx0, my0, x0, y0); D.fill(0); }
     // the thing itself, over its reflection
     draw(sg, false);
-    for(y = 0, j = 3; y < ft; y++){ iy = (my0 + y)*MW + mx0; for(x = 0; x < mw; x++, j += 4) if(Z[iy + x] < zz){ D[j] = 255; any = true; } }
+    for(y = 0, j = 3; y < mh; y++){ iy = (my0 + y)*MW + mx0; if(y === ft && z > 42) zz -= .6; for(x = 0; x < mw; x++, j += 4) if(Z[iy + x] < zz && (y < ft || !GR[iy + x])){ D[j] = 255; any = true; } }
     if(any) maskOut(img, mw, mh, mx0, my0, x0, y0);
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = alpha; g.drawImage(scratch, 0, 0, pw, ph, Math.round(x0*K), Math.round(y0*K), pw, ph); g.globalAlpha = 1;
   }
