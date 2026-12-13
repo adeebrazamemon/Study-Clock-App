@@ -15,6 +15,12 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Not needed today. Here so Google sign-in works later without a manifest change. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- The app updates itself (see Updater): it may ask to install its own newer
+         build, from Android 12 without a second question, and fetches it ahead of
+         time only on connections that don't cost anything. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <application
         android:allowBackup="true"
@@ -45,6 +51,14 @@
                 android:value="Keeps a user-started study timer counting and shows its
                                remaining time in an ongoing notification." />
         </service>
+
+        <receiver
+            android:name=".UpdateReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
         <!-- Firebase Analytics counts users and screens only: no advertising ID,
              no ad personalisation. -->

@@ -85,3 +85,22 @@ jobs:
           tag_name: latest
           name: Latest build
           files: app/build/outputs/apk/debug/app-debug.apk
+
+      # What the installed app reads to find out there's a newer build (see
+      # Updater.java). After the APK, so it never announces one that isn't there.
+      - name: Describe the build for the app's updater
+        run: |
+          set -eu
+          OUT=app/build/outputs/apk/debug
+          jq -c --arg sha "$(sha256sum "$OUT/app-debug.apk" | cut -d' ' -f1)" \
+                --argjson size "$(stat -c %s "$OUT/app-debug.apk")" \
+                '{code: .elements[0].versionCode, name: .elements[0].versionName, size: $size, sha256: $sha}' \
+                "$OUT/output-metadata.json" > app-version.json
+          cat app-version.json
+
+      - name: Publish the description
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Latest build
+          files: app-version.json

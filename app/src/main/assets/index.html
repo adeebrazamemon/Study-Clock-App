@@ -533,6 +533,16 @@
   .tabs button .ic{font-size:17px;line-height:1}
   .tabs button[aria-selected="true"]{color:var(--focus-text);font-weight:600}
 
+  /* A newer build of the Android app is ready (see showUpdate). */
+  .upd{position:fixed;left:50%;bottom:calc(72px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:41;
+    display:flex;align-items:center;gap:16px;max-width:calc(100% - 24px);box-sizing:border-box;padding:9px 10px 9px 18px;
+    background:var(--surface);border:1px solid var(--line);border-radius:999px;box-shadow:0 12px 30px -10px rgba(0,0,0,.5);
+    font-size:14px;color:var(--ink);white-space:nowrap}
+  .upd[hidden],body.fs .upd{display:none}
+  .upd.busy{padding-right:18px}
+  .upd button.primary{min-width:0;padding:8px 18px;border-radius:999px;font-size:14px}
+  .upd .linklike{font-size:13.5px;padding:8px 2px;text-decoration:none}
+
   /* ---------- dialogs ---------- */
   dialog{
     border:1px solid var(--line);border-radius:var(--radius);padding:20px;max-width:460px;
@@ -1320,6 +1330,12 @@
   </div>
 </div>
 
+<div class="upd" id="upd" role="status" hidden>
+  <span id="upd-t"></span>
+  <button type="button" class="linklike" id="upd-later">Later</button>
+  <button type="button" class="primary" id="upd-go">Update</button>
+</div>
+
 <nav class="tabs" id="tabs">
   <button data-page="overview" aria-selected="true"><span class="ic">&#9635;</span>Overview</button>
   <button data-page="clock" aria-selected="false"><span class="ic">&#9711;</span>Clock</button>
@@ -1440,9 +1456,10 @@
     <!-- A quick, no-guessing way to confirm a sideloaded APK actually
          updated -- bump this alongside build.gradle's versionName. -->
     <div class="appinfo">
-      <p class="hint" id="appversion">App version 4.8.9</p>
+      <p class="hint" id="appversion">App version 4.9.0</p>
       <a class="linklike" id="dl-apk"
          href="https://github.com/adeebrazamemon/Study-Clock-App/releases/latest/download/app-debug.apk">Download the Android app (APK)</a>
+      <button type="button" class="linklike" id="upd-check" hidden>Check for updates</button>
     </div>
   </div>
   </div>
@@ -4979,7 +4996,10 @@ var WHO = [
  {coat:[.34, .35, .38], legs:[.07, .08, .11], shoe:[.05, .04, .04], skin:SKIN[3], hair:HAIR[0], hem:.58, brolly:[.10, .30, .20], brolly2:[.72, .68, .58]},
  {coat:[.07, .25, .29], legs:[.05, .05, .06], shoe:[.20, .08, .04], skin:SKIN[0], hair:HAIR[4], long:1, hem:.54, belt:1, brolly:[.70, .28, .36]},
  {coat:[.46, .42, .34], legs:[.10, .10, .11], shoe:[.06, .04, .03], skin:SKIN[0], hair:HAIR[3], hat:1, hatc:[.24, .20, .15], hem:.50, brolly:[.16, .12, .30], dog:[.46, .30, .15]},
- {coat:[.50, .10, .06], legs:[.06, .07, .12], shoe:[.04, .04, .04], skin:SKIN[1], hair:HAIR[0], hat:2, hatc:[.10, .12, .22], hem:.72, brolly:[.30, .32, .36], bag:1}
+ {coat:[.50, .10, .06], legs:[.06, .07, .12], shoe:[.04, .04, .04], skin:SKIN[1], hair:HAIR[0], hat:2, hatc:[.10, .12, .22], hem:.72, brolly:[.30, .32, .36], bag:1},
+ {coat:[.22, .26, .36], legs:[.09, .09, .12], shoe:[.16, .16, .17], skin:SKIN[3], hair:HAIR[0], hem:.66, scarf:[.62, .44, .10], brolly:[.42, .09, .28], bag:1},
+ {coat:[.30, .16, .24], legs:[.06, .05, .07], shoe:[.05, .03, .03], skin:SKIN[2], hair:HAIR[2], long:1, hem:.48, belt:1, brolly:[.09, .20, .40]},
+ {coat:[.12, .16, .12], legs:[.16, .13, .09], shoe:[.09, .06, .04], skin:SKIN[1], hair:HAIR[3], hat:2, hatc:[.24, .07, .06], hem:.62, brolly:[.50, .34, .08]}
 ];
 /* ---- who and what goes by in the street ----
    Drawn in metres with y up, on whatever the canvas is set to; C(colour, k)
@@ -5250,33 +5270,63 @@ function streetLife(ctx){
     c.fillStyle = "rgba(14,14,24," + (.42*k).toFixed(2) + ")"; c.beginPath(); c.moveTo(X(x - wide, z), Y(0, z)); c.lineTo(X(x + wide, z), Y(0, z)); c.lineTo(X(x + dx + wide*.8, z + dz*.86), Y(0, z + dz*.86)); c.lineTo(X(x + dx, z + dz), Y(0, z + dz)); c.lineTo(X(x + dx*.86 - wide*.8, z + dz*.86), Y(0, z + dz*.86)); c.closePath(); c.fill();
   }
   /* ---- people ---- */
-  // Where they go, in metres: along the library, up and down the pavements, over the crossing, across the tracks to the library. on: the narrow stretches they use, and which way, so nobody meets head-on there; D is the library's doorway.
+  // Where they go, in metres: over the crossing, across the tracks, along the library, up and down the pavements, and off. on: the narrow stretches they use, and which way, so nobody meets head-on there; D is the library's doorway.
   var IN1 = [[0, 42.5], [0, 47.2], [2.5, 48.3]], IN2 = [[0, 42.5], [0, 47.2], [-2.5, 48.3]], OUT1 = [[2.5, 48.3], [0, 47.2], [0, 42.5]], OUT2 = [[-2.5, 48.3], [0, 47.2], [0, 42.5]];
-  var WEST = [[-9, 41.5], [-11.5, 41.4], [-12.9, 40.5], [-14.5, 40.3], [-26, 40.3]], EAST = [[9, 41.5], [11.5, 41.4], [12.9, 40.5], [14.5, 40.3], [26, 40.3]], UPL = [[-11.6, 8.8], [-11.7, 19], [-12.7, 22.5], [-12.7, 27]], DOWNR = [[10.45, 27], [10.45, 19], [10.6, 16], [10.6, 8.8]];
+  var WEST = [[-9, 41.65], [-11.5, 41.6], [-12.9, 40.6], [-14.5, 40.3], [-26, 40.3]], EAST = [[9, 41.65], [11.5, 41.6], [12.9, 40.6], [14.5, 40.3], [26, 40.3]], UPL = [[-11.6, 8.8], [-11.7, 19], [-12.7, 22.5], [-12.7, 27]], DOWNR = [[10.45, 27], [10.45, 19], [10.6, 16], [10.6, 8.8]];
   function rev(a){ return a.slice().reverse(); }
+  var ZEB = [[-11, 28.5], [-9.4, 28.35], [-7, 28.8], [7, 28.8], [9.5, 28.22]], ZEBL = [[9.5, 28.22], [7, 27.8], [-7, 27.8], [-9.4, 28.35], [-11, 28.5]];      // over the crossing, to the right and to the left
+  var FROMW = [[-26, 40.3], [-14.5, 40.3], [-12.9, 40.2]], FROME = [[26, 40.3], [14.5, 40.3], [12.9, 40.2]], DOWNL = [[-13.4, 27], [-13.4, 22.5], [-12.5, 19], [-12.4, 8.8]], TOR = [[12, 29.1], [26, 29.2]], TOL = [[-13.8, 29.9], [-26, 30]];
+  var FRONTR = [[-11.9, 40.9], [-11, 41.75], [-8.5, 41.6], [9, 41.65], [11.5, 41.6], [12.9, 40.6], [14.5, 40.3], [26, 40.3]], FRONTL = [[11.9, 40.8], [10.8, 41.9], [9.5, 42.05], [-11.5, 42.05], [-12.9, 40.6], [-14.5, 40.3], [-26, 40.3]];
+  // n: how often. Most of them cross the street and walk on out of sight.
   var WAYS = [
-    {p:rev(WEST).concat(EAST), on:{W:1, E:1}}, {p:[[26, 40.3], [14.5, 40.3], [12.9, 40.6], [11.5, 42.05], [-11.5, 42.05], [-12.9, 40.6], [-14.5, 40.3], [-26, 40.3]], on:{W:-1, E:-1}},
-    {p:UPL.concat([[-13.8, 29.9], [-26, 30]]), on:{LW:1}}, {p:[[-26, 30], [-13.8, 29.9], [-13.4, 27], [-13.4, 22.5], [-12.5, 19], [-12.4, 8.8]], on:{LW:-1}},
-    {p:rev(DOWNR).concat([[12, 29.1], [26, 29.2]]), on:{R:1, RE:1}}, {p:[[26, 29.2], [12, 29.1]].concat(DOWNR), on:{R:-1, RE:-1}},
-    {p:[[-26, 30], [-13.8, 29.9], [-11, 28.5], [-9.4, 28.35], [-7, 28.8], [7, 28.8], [9.5, 28.22], [12, 29.1], [26, 29.2]], on:{LW:-1, RE:1, Z:1}}, {p:[[26, 29.2], [12, 29.1], [9.5, 28.22], [7, 27.8], [-7, 27.8], [-9.4, 28.35], [-11, 28.5], [-13.8, 29.9], [-26, 30]], on:{RE:-1, LW:1, Z:-1}},
-    {p:UPL.concat([[-11.9, 30], [-11.9, 40.8], [-10.8, 41.6], [-8, 41.7], [-2, 41.8]], IN1), on:{D:1, CL:1}}, {p:OUT2.concat([[2, 41.8], [8, 41.7], [10.8, 41.6], [11.9, 40.8], [11.9, 30]], DOWNR), on:{D:-1, R:-1, CR:-1}},
-    {p:rev(DOWNR).concat([[11.9, 30], [11.9, 40.8], [10.8, 41.6], [8, 41.7], [2, 41.8]], IN2), on:{D:1, R:1, CR:1}}, {p:OUT1.concat([[3, 41.4]], EAST), on:{D:-1, E:1}}, {p:OUT2.concat([[-3, 41.6]], WEST), on:{D:-1, W:-1}},
+    {n:1.1, p:rev(WEST).concat(EAST), on:{W:1, E:1}}, {n:1.1, p:[[26, 40.3], [14.5, 40.3], [12.9, 40.6], [11.5, 42.05], [-11.5, 42.05], [-12.9, 40.6], [-14.5, 40.3], [-26, 40.3]], on:{W:-1, E:-1}},
+    {n:.5, p:UPL.concat(TOL), on:{LW:1}}, {n:.5, p:rev(TOL).concat(DOWNL), on:{LW:-1}}, {n:.5, p:rev(DOWNR).concat(TOR), on:{R:1, RE:1}}, {n:.5, p:rev(TOR).concat(DOWNR), on:{R:-1, RE:-1}},
+    // over the crossing
+    {n:2, p:rev(TOL).concat(ZEB, TOR), on:{LW:-1, RE:1, Z:1}}, {n:2, p:rev(TOR).concat(ZEBL, TOL), on:{RE:-1, LW:1, Z:-1}},
+    {n:1.6, p:UPL.concat(ZEB, TOR), on:{LW:1, RE:1, Z:1}}, {n:1.6, p:UPL.concat(ZEB, DOWNR), on:{LW:1, R:-1, Z:1}}, {n:1.6, p:rev(DOWNR).concat(ZEBL, TOL), on:{R:1, LW:1, Z:-1}}, {n:1.6, p:rev(TOR).concat(ZEBL, DOWNL), on:{RE:-1, LW:-1, Z:-1}},
+    // across the tracks
+    {n:1.1, p:UPL.concat([[-11.9, 30], [-11.9, 39.6]], rev(FROMW)), on:{CL:1, W:-1}}, {n:1.1, p:FROMW.concat([[-11.9, 39.4], [-11.9, 30]], DOWNL), on:{CL:-1, W:1, LW:-1}}, {n:1.1, p:rev(DOWNR).concat([[11.9, 30], [11.9, 39.6]], rev(FROME)), on:{CR:1, R:1, E:1}}, {n:1.1, p:FROME.concat([[11.9, 39.4], [11.9, 30]], DOWNR), on:{CR:-1, R:-1, E:-1}},
+    {n:1.5, p:UPL.concat([[-11.9, 30]], FRONTR), on:{CL:1, E:1}}, {n:1.5, p:rev(DOWNR).concat([[11.9, 30]], FRONTL), on:{CR:1, R:1, W:-1}}
+  ], INTO = [
+    {p:UPL.concat([[-11.9, 30], [-11.9, 40.8], [-10.8, 41.6], [-8, 41.7], [-2, 41.8]], IN1), on:{D:1, CL:1}}, {p:rev(DOWNR).concat([[11.9, 30], [11.9, 40.8], [10.8, 41.6], [8, 41.7], [2, 41.8]], IN2), on:{D:1, R:1, CR:1}},
     {p:rev(WEST).concat([[-2, 41.7]], IN2), on:{D:1, W:1}}, {p:rev(EAST).concat([[2, 41.7]], IN1), on:{D:1, E:-1}}
-  ], TOSTOP = [{p:OUT1.concat([[-2.2, 41.5]]), on:{D:-1}}, {p:rev(WEST).concat([[-9.6, 41.4]]), on:{W:1}}], lastWay = null;
+  ], OUTOF = [
+    {p:OUT2.concat([[2, 41.8], [8, 41.7], [10.8, 41.6], [11.9, 40.8], [11.9, 30]], DOWNR), on:{D:-1, R:-1, CR:-1}}, {p:OUT1.concat([[-2, 41.8], [-8.5, 41.7], [-11, 41.75], [-11.9, 40.9], [-11.9, 30]], DOWNL), on:{D:-1, LW:-1, CL:-1}},
+    {p:OUT1.concat([[3, 41.4]], EAST), on:{D:-1, E:1}}, {p:OUT2.concat([[-3, 41.6]], WEST), on:{D:-1, W:-1}}
+  ], TOSTOP = [{from:1, p:OUT1.concat([[-2.2, 41.5]]), on:{D:-1}}, {from:-1, p:rev(WEST).concat([[-8.8, 41.4]]), on:{W:1}}, {from:1, p:rev(EAST).concat([[2, 41.6]]), on:{E:-1}},
+    {from:-1, p:UPL.concat([[-11.9, 30], [-11.9, 40.9], [-11, 41.75], [-8.8, 41.4]]), on:{CL:1}}, {from:1, p:rev(DOWNR).concat([[11.9, 30], [11.9, 40.9], [10.8, 41.75], [2, 41.6]]), on:{R:1, CR:1}}], lastWay = null, flow = {};
+  // Who's in the library: only they come out of it, after a while, and now and then somebody else goes in.
+  var inside = [], nextVisit = 12 + R()*30;
   // Corners walked round, not turned on the spot.
   function path(P){ for(var n = 0; n < 3; n++){ var Q = [P[0]]; for(var i = 0; i < P.length - 1; i++){ var a = P[i], b = P[i + 1]; Q.push([a[0]*.78 + b[0]*.22, a[1]*.78 + b[1]*.22], [a[0]*.22 + b[0]*.78, a[1]*.22 + b[1]*.78]); } Q.push(P[P.length - 1]); P = Q; } var at = [0]; for(i = 1; i < P.length; i++) at.push(at[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1])); return {p:P, at:at, L:at[at.length - 1]}; }
-  function free(w){ return !people.some(function(o){ for(var n in w.on) if(o.on[n] === -w.on[n]) return true; return false; }); }
-  function some(){
-    if(!bag.length){ for(var i = 0; i < WHO.length; i++) if(i !== 2) bag.push(i); bag.sort(function(){ return R() - .5; }); }
-    for(i = 0; i < bag.length; i++){ var w = WHO[bag[i]]; if(!people.some(function(q){ return q.w === w; })){ bag.splice(i, 1); return w; } } return null;
+  function free(w){ return !people.some(function(o){ for(var n in w.on) if(o.on[n] === -w.on[n]) return true; return false; }) && !Object.keys(w.on).some(function(n){ var f = flow[n]; return f && f.d === w.on[n] && T - f.t > 35 && taken(n); }); }
+  function taken(n){ return people.some(function(o){ return o.on[n]; }); }
+  function some(){   // whoever hasn't been by for longest (not the ones in the library)
+    for(var k = 0; k < 2; k++){
+      for(var i = 0; i < bag.length; i++){ var w = WHO[bag[i]]; if(!onStreet(w) && !inside.some(function(q){ return q.w === w; })){ bag.push(bag.splice(i, 1)[0]); return w; } }
+      if(bag.length < WHO.length - 1){ bag = []; for(i = 0; i < WHO.length; i++) if(i !== 2) bag.push(i); bag.sort(function(){ return R() - .5; }); }
+    }
+    return null;
   }
+  function onStreet(w){ return people.some(function(q){ return q.w === w; }); }
+  function leaver(){ for(var i = 0; i < inside.length; i++) if(T - inside[i].t > 60 && !onStreet(inside[i].w)) return inside.splice(i, 1)[0].w; return null; }
   function send(way, u, w){
-    w = w || some(); if(!w) return null; var pa = path(way.p), o = {w:w, way:pa, on:way.on || {}, s:(u || 0)*pa.L, v:1.08 + R()*.30, t:R(), go:1, open:rain > .12 ? 1 : 0, hold:R()*2.5, in:1};
+    w = w || (way.on && way.on.D === -1 ? leaver() : some()); if(!w) return null;
+    for(var n in way.on || {}){ if(!flow[n] || flow[n].d !== way.on[n] || !taken(n)) flow[n] = {d:way.on[n], t:T}; }
+    var pa = path(way.p), o = {w:w, way:pa, on:way.on || {}, s:(u || 0)*pa.L, v:1.08 + R()*.30, t:R(), go:1, open:rain > .12 ? 1 : 0, hold:R()*2.5, in:1};
     look(o); if(o.z > 43.6) o.open = 0; o.hx = o.dx; o.hz = o.dz; people.push(o);
     if(w === WHO[4] && R() < .8 && !people.some(function(q){ return q.w === WHO[2]; })){ var c = {w:WHO[2], on:{}, t:R(), go:1, open:0, hold:0, in:1, with:o}; people.push(c); beside(c, 1); }    // (with a child)
     return o;
   }
-  function born(u){ var l = WAYS.filter(function(w){ return w !== lastWay && free(w) && (clear > .5 || w.p[0][1] < 60); }); if(!l.length) return; var w = l[Math.floor(R()*l.length)]; lastWay = w; var o = send(w, u); if(o && u && o.z > 30.2 && o.z < 40.3){ o.s = 0; look(o); o.hx = o.dx; o.hz = o.dz; } }
+  function anyoneToLeave(){ return inside.some(function(q){ return T - q.t > 60 && !onStreet(q.w); }); }
+  function born(u){
+    var l = [], w, o, i, sum = 0;
+    if(!u && T >= nextVisit){ var out = anyoneToLeave(), go = out && (inside.length > 2 || R() < .5) ? OUTOF : inside.length < 3 ? INTO : []; l = go.filter(free); if(l.length){ nextVisit = T + 35 + R()*50; send(l[Math.floor(R()*l.length)]); return; } }
+    l = WAYS.filter(function(w){ return w !== lastWay && free(w); }); if(!l.length) return;
+    l.forEach(function(w){ sum += w.n; }); sum *= R(); for(i = 0; i < l.length - 1 && (sum -= l[i].n) > 0; i++); w = l[i]; lastWay = w; o = send(w, u); if(!o || !u) return;
+    // (already on their way when the scene opens, but not in the middle of the tracks)
+    for(i = 0; i < 12 && inLane(o); i++){ o.s = (i < 11 ? R()*.9 : 0)*o.way.L; look(o); } o.hx = o.dx; o.hz = o.dz;
+  }
   function look(o){ var P = o.way.p, at = o.way.at, i = o.i || 1; while(i < at.length - 1 && at[i] < o.s) i++; o.i = i; var a = P[i - 1], b = P[i], d = at[i] - at[i - 1] || 1, t = Math.min(1, Math.max(0, (o.s - at[i - 1])/d)); o.x = a[0] + (b[0] - a[0])*t; o.z = a[1] + (b[1] - a[1])*t; o.dx = (b[0] - a[0])/d; o.dz = (b[1] - a[1])/d; if(o.off){ o.x += o.hz*o.off; o.z -= o.hx*o.off; } }
   function beside(c, dt){
     var o = c.with, ax = Math.abs(o.x), tight = ax > 10.4 && o.z > 39.5 || o.z > 43 || ax > 8 && o.z > 26.8 && o.z < 30.6 || o.x > 9 && o.z < 28 ? 1 : 0, s = o.s, i = o.i; c.q = c.q === undefined ? tight : c.q + (tight - c.q)*Math.min(1, dt*2.2);
@@ -5284,7 +5334,7 @@ function streetLife(ctx){
     var a = Math.atan2(c.hz === undefined ? hz : c.hz, c.hx === undefined ? hx : c.hx), da = Math.atan2(hz, hx) - a; a += Math.atan2(Math.sin(da), Math.cos(da))*(c.hx === undefined ? 1 : Math.min(1, dt*5)); c.x = x; c.z = z; c.hx = Math.cos(a); c.hz = Math.sin(a); c.sun = o.sun; }
   // The tram stop: they line up at the sign, and get on when the tram stands in front of them.
   var STOP = -6.6, line = [], lineWho = 0;
-  function lineUp(any){ var k = line.length; if(k > 3) return false; var w = TOSTOP[R() < .5 ? 0 : 1]; if(!free(w)) w = TOSTOP[w === TOSTOP[0] ? 1 : 0]; if(!any && !free(w)) return false; var x = -5.2 - .85*k, o = send({p:w.p.concat([[x + (w === TOSTOP[0] ? .5 : -.5), 40.95], [x, 40.6]]), on:w.on}); if(o){ o.line = k; line.push(o); } return !!o; }
+  function lineUp(any){ var k = line.length; if(k > 3) return false; var l = TOSTOP.filter(function(w, n){ return (n || anyoneToLeave()) && (any || free(w)); }); if(!l.length) return false; var w = l[Math.floor(R()*l.length)]; var x = -5.2 - .85*k, o = send({p:w.p.concat([[x + .5*w.from, 40.95], [x, 40.6]]), on:w.on}); if(o){ o.line = k; line.push(o); } return !!o; }
   function inLane(o){ return o.z > 30.55 && o.z < 40.15; }
   function step(dt){
     var want = Math.round(lerp(9, 6, smooth(.55, 1, rain))*(coarse ? .75 : 1));
@@ -5295,15 +5345,15 @@ function streetLife(ctx){
       var wantOpen = rain > .12 && !(o.way && o.z > 43.4) ? 1 : 0; if(o.hold > 0 && wantOpen !== Math.round(o.open) && o.z < 43) o.hold -= dt; else{ o.open = clamp(o.open + (wantOpen ? 1 : -1)*dt*1.5); if(o.open === wantOpen) o.hold = R()*3; }
       o.in = Math.min(1, o.in + dt*1.5);
       if(o.with){ o.go = o.with.go; o.t += dt*o.with.now/(STRIDE*.66); beside(o, dt); return; }
-      var v = o.v*(1 + .14*smooth(.6, 1, rain)), stop = o.s >= o.way.L, aside = 0;
-      if(!stop && !lane){ var z2 = o.z + o.dz*.5; if(!inLane(o) && !o.alight && z2 > 30.55 && z2 < 40.15 && !o.aboard) stop = true; }
+      var v = o.v*(1 + .14*smooth(.6, 1, rain)), stop = o.s >= o.way.L, aside = 0; o.kerb = false;
+      if(!stop && !lane){ var z2 = o.z + o.dz*.5; if(!inLane(o) && !o.alight && z2 > 30.55 && z2 < 40.15 && !o.aboard) stop = o.kerb = true; }
       // not through one another
       o.push = Math.max(0, (o.push || 0) - dt); var v0 = v;
       if(!stop && !o.push) people.forEach(function(q){ if(q === o || q.with || q.line !== undefined && q.s >= q.way.L) return; var ex = q.x - o.x, ez = q.z - o.z, d = Math.hypot(ex, ez); if(d > 3.2 || d < .01) return; var ah = (ex*o.hx + ez*o.hz)/d, same = q.hx*o.hx + q.hz*o.hz, sd = Math.abs(ex*o.hz - ez*o.hx);
-        if(same > .4){ if(d < 1.15 && (ah > .6 || ah > -.2 && sd < .55 && people.indexOf(q) < people.indexOf(o))) v = Math.min(v, (q.now || 0)*(d < .8 ? .6 : 1)); }
+        if(same > .4){ if(d < 1.15 && (ah > .6 || ah > -.2 && sd < .55 && people.indexOf(q) < people.indexOf(o))){ v = Math.min(v, (q.now || 0)*(d < .8 ? .6 : 1)); if(q.kerb) o.kerb = true; } }
         else if(same < -.35){ if(ah > -.1 && sd < .8 + (o.off || 0)) aside = .36; }
         else if(d < 1.7 && ah > .1 && people.indexOf(q) < people.indexOf(o)) v *= .25; });
-      if(v < v0*.3){ if((o.held = (o.held || 0) + dt) > 1.6){ o.held = 0; o.push = 2.5; } }else o.held = Math.max(0, (o.held || 0) - dt);      // (and nobody waits for ever for somebody who's waiting for them)
+      if(v < v0*.3 && !o.kerb){ if((o.held = (o.held || 0) + dt) > 1.6){ o.held = 0; o.push = 2.5; } }else o.held = Math.max(0, (o.held || 0) - dt);      // (and nobody waits for ever for somebody who's waiting for them)
       o.off = (o.off || 0) + (aside - (o.off || 0))*Math.min(1, dt*2.4);
       o.now = (o.now || 0) + ((stop ? 0 : v) - (o.now || 0))*Math.min(1, dt*6); if(stop && o.now < .03) o.now = 0;
       if(!stop || o.s < o.way.L){ o.s = Math.min(o.way.L, o.s + o.now*dt); } else o.now = 0;
@@ -5311,7 +5361,7 @@ function streetLife(ctx){
       var tx = o.dx, tz = o.dz; if(o.line !== undefined && o.s > o.way.L - .25 && !o.aboard){ tx = .97; tz = -.24; }
       var a = Math.atan2(o.hz, o.hx), b = Math.atan2(tz, tx), da = Math.atan2(Math.sin(b - a), Math.cos(b - a)); a += da*Math.min(1, dt*5); o.hx = Math.cos(a); o.hz = Math.sin(a);
       o.sun = o.sun === undefined ? sunAt(o.x, o.z) : o.sun + (sunAt(o.x, o.z) - o.sun)*Math.min(1, dt*4);
-      if(o.s >= o.way.L && (o.line === undefined || o.aboard)) o.gone = true;
+      if(o.s >= o.way.L && (o.line === undefined || o.aboard)){ o.gone = true; if(o.on.D === 1) inside.push({w:o.w, t:T + R()*120}); }
     });
     line = line.filter(function(o){ return !o.gone; });
   }
@@ -5341,7 +5391,7 @@ function streetLife(ctx){
       t.v = 0; t.wait += dt;
       // on they get, one after another, at the side we can't see
       line.forEach(function(o, k){ if(!o.aboard && o.s >= o.way.L - .05 && t.wait > 1 + k*.9){ o.aboard = true; o.way = path([[o.x, o.z], [o.x - .3, o.z - .8], [o.x - .4, t.z + 1.45]]); o.i = 1; o.s = 0; } });
-      if(t.off > 0 && t.wait > 3.2 + t.off*.8){ t.off--; var x = -10.8 + R()*1.2 + t.off*.9, w = [{p:[[x, t.z + 1.45], [x + .2, 40.9], [x + 1.5, 41.6], [-2, 41.8]].concat(IN1), on:{D:1}}, {p:[[x, t.z + 1.45], [x + .2, 40.9], [x + 1.5, 41.4]].concat(EAST), on:{E:1}}, {p:[[x, t.z + 1.45], [x - .1, 40.5], [-14, 40.3], [-26, 40.3]], on:{W:-1}}][Math.floor(R()*3)], o = send(w); if(o) o.alight = true; }
+      if(t.off > 0 && t.wait > 3.2 + t.off*.8){ t.off--; var x = -10.8 + R()*1.2 + t.off*.9, w = [{p:[[x, t.z + 1.45], [x + .2, 40.9], [x + 1.5, 41.6], [-2, 41.8]].concat(IN1), on:{D:1}}, {p:[[x, t.z + 1.45], [x + .2, 40.9], [x + 1.5, 41.4]].concat(EAST), on:{E:1}}, {p:[[x, t.z + 1.45], [x - .1, 40.5], [-14, 40.3], [-26, 40.3]], on:{W:-1}}][inside.length < 3 && R() < .25 ? 0 : R() < .5 ? 1 : 2], o = send(w); if(o) o.alight = true; }
       if(t.wait > 7.5 && t.off <= 0 && !line.some(function(o){ return o.aboard; }) && !people.some(function(o){ return o.alight && inLane(o); }) || t.wait > 20) t.done = true;
     }else t.v = Math.max(.12, t.v); }else t.v = Math.min(6.5, t.v + dt*1.0);
     t.x += t.v*t.dir*dt; t.spark = Math.max(0, t.spark - dt*7); if(t.v > 2 && R() < dt*.35) t.spark = 1;
@@ -5421,6 +5471,7 @@ function streetLife(ctx){
       // (the library's doors stand open: there's a hall behind them to walk into)
       var dx0 = Math.round((800 - F*1.10/46)/2), dx1 = Math.round((800 + F*1.10/46)/2), dy0 = Math.round((HOR - F*(3.14 - CAMH)/46)/2), dy1 = Math.round((HOR + F*(CAMH - .80)/46)/2); for(var yy = dy0; yy <= dy1; yy++) for(var xx = dx0; xx <= dx1; xx++) if(Z[yy*MW + xx] > 45.95 && Z[yy*MW + xx] < 47.5) Z[yy*MW + xx] = 60;
       // somebody's already about when you look
+      for(i = 0; i < 2; i++){ var w = some(); if(w) inside.push({w:w, t:T - 60 + i*90}); }
       for(i = 0; i < 7; i++) born(.12 + .7*R());
       cv.style.visibility = ""; if(cv.animate) cv.animate([{opacity:0}, {opacity:1}], {duration:900}); draw(); wake();
     },
@@ -7843,7 +7894,7 @@ function ringGo(){
   }, Math.max(50, Math.min(1000, 1000*step/speed)));
 }
 function renderClock(){
-  frLiveCheck();
+  frLiveCheck(); showUpdate();
   // Lock in has its own face (no ring, nothing running out), whatever the style.
   var style = mode === "lockin" ? "lock" : state.settings.style;
   var sig = style + "|" + (state.settings.analogStyle||"ticks") + "|" + (state.settings.digitStyle||"plain");
@@ -10645,7 +10696,42 @@ function adoptNativeState(){
 }
 // MainActivity calls this from onResume, which -- unlike visibilitychange --
 // reliably fires every time the app comes back to the foreground.
-window.__nativeResume = function(){ adoptNativeState(); };
+window.__nativeResume = function(){ adoptNativeState(); if(NATIVE && window.AndroidTimer.checkUpdate) window.AndroidTimer.checkUpdate(false); };
+
+/* ---------- the Android app updates itself ----------
+   Opening it looks for a newer build (Updater.java does the looking, fetching
+   and installing, and tells __update how it's going). It only asks while no
+   timer is running: updating closes the app for a moment. */
+var upd = {state:"none"}, updLater = 0, updAsked = false, updShown = "";
+window.__update = function(u){ upd = u || {state:"none"}; showUpdate(); };
+function showUpdate(){
+  if(!NATIVE) return;
+  var s = upd.state, busy = s === "loading" || s === "installing", show = !running && (busy || s === "failed" || (s === "ready" && updLater !== upd.code));
+  var key = [s, upd.name, upd.pct, show, updAsked].join("|"); if(key === updShown) return; updShown = key;
+  var newer = "App version " + upd.name !== document.getElementById("appversion").textContent;   // (or a fix under the same number)
+  document.getElementById("upd").hidden = !show;
+  document.getElementById("upd").classList.toggle("busy", busy);
+  document.getElementById("upd-t").textContent = s === "loading" ? "Downloading " + (upd.pct || 0) + "%" : s === "installing" ? "Installing\u2026"
+    : s === "failed" ? "Couldn't update" : newer ? "Version " + upd.name + " is ready" : "An update is ready";
+  document.getElementById("upd-go").textContent = s === "failed" ? "Try again" : "Update";
+  document.getElementById("upd-go").hidden = document.getElementById("upd-later").hidden = busy;
+  var b = document.getElementById("upd-check");
+  b.disabled = busy || s === "checking";
+  b.textContent = s === "checking" ? "Checking\u2026" : s === "offline" ? "No connection" : s === "loading" ? "Downloading " + (upd.pct || 0) + "%"
+    : s === "installing" ? "Installing\u2026" : s === "failed" ? "Couldn't update. Try again" : s === "ready" || s === "allow" ? (newer ? "Update to " + upd.name : "Update")
+    : updAsked ? "Up to date" : "Check for updates";
+}
+if(NATIVE && window.AndroidTimer.checkUpdate){
+  document.getElementById("dl-apk").hidden = true;
+  document.getElementById("upd-check").hidden = false;
+  document.getElementById("upd-go").addEventListener("click", function(){ window.AndroidTimer.installUpdate(); });
+  document.getElementById("upd-later").addEventListener("click", function(){ updLater = upd.code; if(upd.state === "failed") upd.state = "ready"; showUpdate(); });
+  document.getElementById("upd-check").addEventListener("click", function(){
+    if(upd.state === "ready" || upd.state === "failed") window.AndroidTimer.installUpdate();
+    else{ updAsked = true; window.AndroidTimer.checkUpdate(true); }
+  });
+  setTimeout(function(){ window.AndroidTimer.checkUpdate(false); }, 2000);
+}
 window.addEventListener("beforeunload", function(){ save(true); });
 document.addEventListener("visibilitychange", function(){
   if(document.hidden) save(true); else restoreLiveTimer();

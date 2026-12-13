@@ -17,6 +17,7 @@ import android.webkit.WebViewClient;
 
 import androidx.activity.OnBackPressedCallback;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.ContextCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
@@ -41,6 +42,7 @@ import java.util.concurrent.Executors;
 public class MainActivity extends AppCompatActivity {
 
     private WebView web;
+    private Updater updater;
     private boolean immersive = false;
     /** Firebase "Web SDK configuration" OAuth client id. Credential Manager
      *  needs the SERVER (web) client id; the page then exchanges the returned
@@ -74,6 +76,20 @@ public class MainActivity extends AppCompatActivity {
         // made deleting a task with logged time (which asks for confirmation)
         // look like the button did nothing at all.
         web.setWebChromeClient(new WebChromeClient());
+        // The page asks for the first check itself, once it can show the answer.
+        updater = new Updater(this, new Updater.Listener() {
+            @Override public void onUpdate(final String json) {
+                runOnUiThread(new Runnable() {
+                    @Override public void run() {
+                        if (web != null) {
+                            web.evaluateJavascript(
+                                    "window.__update && window.__update(" + json + ");", null);
+                        }
+                    }
+                });
+            }
+        });
+        NotificationManagerCompat.from(this).cancel(UpdateReceiver.NOTE_ID);
         web.addJavascriptInterface(new Bridge(), "AndroidTimer");
         web.loadUrl("file:///android_asset/index.html");
 
@@ -152,6 +168,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (updater != null) updater.resume();
         if (web != null) {
             web.evaluateJavascript("window.__nativeResume && window.__nativeResume();", null);
         }
@@ -425,6 +442,14 @@ public class MainActivity extends AppCompatActivity {
                 @Override public void run() { applyImmersive(on); }
             });
         }
+
+        /** Looks for a newer build (see Updater); the answer comes to
+         *  window.__update. now: even if it looked a moment ago. */
+        @JavascriptInterface
+        public void checkUpdate(boolean now) { updater.check(now); }
+
+        @JavascriptInterface
+        public void installUpdate() { updater.install(); }
 
         @JavascriptInterface
         public boolean isNative() {
