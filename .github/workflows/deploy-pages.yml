@@ -45,6 +45,8 @@ jobs:
           cp -r app/src/main/assets/sounds _site/sounds
           # The painted pictures of the scenes that ship ready-made.
           cp -r app/src/main/assets/scenes _site/scenes
+          # The icon (browser tab, home screen).
+          cp -r app/src/main/assets/icons _site/icons
 
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

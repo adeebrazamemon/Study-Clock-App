@@ -43,6 +43,9 @@ public class MainActivity extends AppCompatActivity {
 
     private WebView web;
     private Updater updater;
+    /** The app was really left, not just covered by a dialog: coming back is
+     *  opening it again (the page then looks for an update). */
+    private boolean left = false;
     private boolean immersive = false;
     /** Firebase "Web SDK configuration" OAuth client id. Credential Manager
      *  needs the SERVER (web) client id; the page then exchanges the returned
@@ -166,12 +169,19 @@ public class MainActivity extends AppCompatActivity {
      *  an Android WebView doesn't reliably fire. Before the page has loaded the
      *  hook doesn't exist yet and this is a no-op. */
     @Override
+    protected void onStop() {
+        super.onStop();
+        left = true;
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
         if (updater != null) updater.resume();
         if (web != null) {
-            web.evaluateJavascript("window.__nativeResume && window.__nativeResume();", null);
+            web.evaluateJavascript("window.__nativeResume && window.__nativeResume(" + left + ");", null);
         }
+        left = false;
     }
 
     /** Android tends to let the system bars creep back after the window

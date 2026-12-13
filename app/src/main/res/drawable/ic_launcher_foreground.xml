@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- A round page that is a clock, its corner turned down a quarter of an hour. -->
+    <path
+        android:fillColor="#FDF6E9"
+        android:pathData="M75.5,54A21.5,21.5 0 1,0 54,75.5A21.5,21.5 0 0,1 75.5,54Z" />
+    <path android:pathData="M75.5,54A21.5,21.5 0 0,0 54,75.5Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="73.35"
+                android:startY="73.35"
+                android:endX="60.45"
+                android:endY="60.45"
+                android:startColor="#FFC58A"
+                android:endColor="#FF9A62" />
+        </aapt:attr>
+    </path>
+    <path
+        android:fillColor="#23264F"
+        android:pathData="M55.61,54L55.61,40.67A1.61,1.61 0 0,0 52.39,40.67L52.39,51.21L46.43,47.77A1.61,1.61 0 0,0 44.82,50.56L53.19,55.4A1.61,1.61 0 0,0 55.61,54Z" />
+</vector>

@@ -4,13 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Study Clock</title>
-<link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#1F6F5C">
+<link rel="manifest" href="icons/manifest.webmanifest">
+<meta name="theme-color" content="#23264F">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Study Clock">
-<link rel="icon" href="favicon-64.png" sizes="64x64">
-<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icons/favicon-64.png" sizes="64x64">
+<link rel="icon" href="icons/favicon.svg" type="image/svg+xml" sizes="any">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <script>
 /* Google Analytics (GA4), on the published website only -- never in the Android
    app (it loads this page from the phone itself) or a local preview. Loaded in
@@ -126,8 +127,7 @@
   .page{display:none}
   .page.on{display:block}
 
-  header.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}
-  header.top h1{font-size:18px;font-weight:600;letter-spacing:-.01em;margin:0}
+  header.top{display:flex;align-items:center;justify-content:flex-end;gap:12px;margin-bottom:18px}
   .headbtns{display:flex;gap:6px}
   .iconbtn{
     background:none;border:1px solid var(--line);border-radius:8px;
@@ -1104,7 +1104,6 @@
   body.scene .footer button{padding:9px 16px;color:var(--ink)}
   body.scene .footer button:hover{background:rgba(255,255,255,.06)}
   body.scene .footer #savenote:not(:empty){padding-right:14px}
-  body.scene header.top h1{color:var(--scene-ink);text-shadow:0 1px 12px var(--scene-shadow)}
   /* Full screen is where a scene shows best. The clock floats in the middle
      with the scene all around it, in one of two looks (Settings > Scenes):
        sc-min  (default) a small dark-glass card: mode, the time in thin digits,
@@ -1180,7 +1179,6 @@
 <div class="shell">
 
   <header class="top">
-    <h1 id="pagetitle">Study Clock</h1>
     <div class="headbtns">
       <button class="iconbtn" id="themebtn" title="Theme" aria-label="Theme">&#9681;</button>
       <button class="iconbtn" id="open-settings" title="Settings" aria-label="Settings">&#9881;</button>
@@ -8804,7 +8802,6 @@ document.addEventListener("fullscreenchange", function(){
 
 /* ---------- pages ---------- */
 var page = "overview";
-var TITLES = {overview:"Study Clock", clock:"Clock", tasks:"Tasks"};
 function showPage(name, skipFsGuard){
   if(fsOn && !skipFsGuard) return;
   page = name;
@@ -8820,7 +8817,6 @@ function showPage(name, skipFsGuard){
   Array.prototype.forEach.call(document.querySelectorAll("#tabs button"), function(b){
     b.setAttribute("aria-selected", b.getAttribute("data-page") === name);
   });
-  document.getElementById("pagetitle").textContent = TITLES[name];
   if(name === "overview"){ renderStats(); renderCalendar(); renderBreakdown(); frFade(); }
   if(name === "tasks") renderTasks();
   if(name === "clock") renderClock();
@@ -10783,13 +10779,14 @@ function adoptNativeState(){
 }
 // MainActivity calls this from onResume, which -- unlike visibilitychange --
 // reliably fires every time the app comes back to the foreground.
-window.__nativeResume = function(){ adoptNativeState(); lookForUpdate(); };
+// (opened: the app had been left, not just covered by a dialog.)
+window.__nativeResume = function(opened){ adoptNativeState(); if(opened) lookForUpdate(); };
 
 /* ---------- the Android app updates itself ----------
-   Every time it's opened it looks for a newer build (Updater.java does the
-   looking, fetching and installing, and tells __update how it's going), and
-   every half hour while it's left open. "Later" is until it's next opened. It
-   only asks while no timer is running: updating closes the app for a moment. */
+   Every time it's opened, and only then, it looks for a newer build
+   (Updater.java does the looking, fetching and installing, and tells __update
+   how it's going). "Later" is until it's next opened. It only asks while no
+   timer is running: updating closes the app for a moment. */
 var upd = {state:"none"}, updLater = 0, updAsked = false, updShown = "";
 function lookForUpdate(){ if(!NATIVE || !window.AndroidTimer.checkUpdate) return; updLater = 0; showUpdate(); window.AndroidTimer.checkUpdate(false); }
 window.__update = function(u){ upd = u || {state:"none"}; showUpdate(); };
@@ -10819,7 +10816,6 @@ if(NATIVE && window.AndroidTimer.checkUpdate){
     else{ updAsked = true; window.AndroidTimer.checkUpdate(true); }
   });
   setTimeout(function(){ window.AndroidTimer.checkUpdate(false); }, 1200);
-  setInterval(function(){ if(!document.hidden) window.AndroidTimer.checkUpdate(false); }, 30*60000);
 }
 window.addEventListener("beforeunload", function(){ save(true); });
 document.addEventListener("visibilitychange", function(){

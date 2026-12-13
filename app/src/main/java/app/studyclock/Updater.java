@@ -58,7 +58,6 @@ final class Updater {
             "https://github.com/adeebrazamemon/Study-Clock-App/releases/latest/download/";
     // (For some minutes after a release GitHub goes on answering these addresses
     // with the files before it. Asked with something added, it looks afresh.)
-    private static final long EVERY_MS = 15 * 1000L;   // (opening it reports twice)
     private static final long WANTED_MS = 5 * 60 * 1000L;
 
     /** The one the install result is reported to (see UpdateReceiver). */
@@ -75,7 +74,6 @@ final class Updater {
     private volatile long code = 0L;
     private volatile int pct = 0;
     private volatile boolean fetching = false;
-    private volatile long checkedAt = 0L;
     private volatile long committedAt = 0L;
 
     Updater(Context context, Listener listener) {
@@ -84,10 +82,9 @@ final class Updater {
         live = this;
     }
 
-    /** Called when the app opens or comes back (force: the user asked). */
+    /** Called every time the app is opened, and only then (force: the user asked). */
     void check(final boolean force) {
-        boolean fresh = checkedAt != 0L && SystemClock.elapsedRealtime() - checkedAt < EVERY_MS;
-        if (busy() || (fresh && !force)) { tell(); return; }
+        if (busy()) { tell(); return; }
         if (force) set("checking");
         work.execute(new Runnable() {
             @Override public void run() {
@@ -173,7 +170,6 @@ final class Updater {
     private boolean newer() throws Exception {
         JSONObject v = new JSONObject(fetchText(BASE + "app-version.json?t=" + System.currentTimeMillis()));
         long newest = v.getLong("code");
-        checkedAt = SystemClock.elapsedRealtime();
         if (newest <= installed()) { code = 0L; clearFiles(null); return false; }
         name = v.getString("name");
         size = v.getLong("size");
@@ -250,7 +246,6 @@ final class Updater {
         // Not the file that was announced (a newer build may be going up right now).
         if (got != size || !hex(md.digest()).equals(sha) || !part.renameTo(out)) {
             part.delete();
-            checkedAt = 0L;
             throw new IOException("not the announced file");
         }
     }
