@@ -56,6 +56,8 @@ final class Updater {
 
     private static final String BASE =
             "https://github.com/adeebrazamemon/Study-Clock-App/releases/latest/download/";
+    // (For some minutes after a release GitHub goes on answering these addresses
+    // with the files before it. Asked with something added, it looks afresh.)
     private static final long EVERY_MS = 10 * 60 * 1000L;
     private static final long WANTED_MS = 5 * 60 * 1000L;
 
@@ -161,7 +163,7 @@ final class Updater {
 
     /** Reads what the newest build is. True if it's newer than this one. */
     private boolean newer() throws Exception {
-        JSONObject v = new JSONObject(fetchText(BASE + "app-version.json"));
+        JSONObject v = new JSONObject(fetchText(BASE + "app-version.json?t=" + System.currentTimeMillis()));
         long newest = v.getLong("code");
         checkedAt = SystemClock.elapsedRealtime();
         if (newest <= installed()) { code = 0L; clearFiles(null); return false; }
@@ -221,7 +223,7 @@ final class Updater {
         File dir = out.getParentFile();
         if (dir != null && !dir.isDirectory() && !dir.mkdirs()) throw new IOException("no folder");
         MessageDigest md = MessageDigest.getInstance("SHA-256");
-        HttpURLConnection c = open(BASE + "app-debug.apk");
+        HttpURLConnection c = open(BASE + "app-debug.apk?v=" + code);
         long got = 0L;
         try (InputStream in = c.getInputStream(); OutputStream o = new FileOutputStream(part)) {
             byte[] buf = new byte[65536];
