@@ -42,7 +42,8 @@ import java.util.concurrent.Executors;
  * From Android 12 an app may update itself without a further question; older
  * versions show the system's "update this app?" first.
  *
- * States told to the page: none, checking, offline, loading, ready, allow
+ * States told to the page: checking, none (looked: this is the newest), offline
+ * (couldn't look), ready, loading, allow
  * (waiting for the "install unknown apps" switch), installing, failed.
  */
 final class Updater {
@@ -67,7 +68,7 @@ final class Updater {
     private final Listener listener;
     private final ExecutorService work = Executors.newSingleThreadExecutor();
 
-    private volatile String state = "none";
+    private volatile String state = "checking";
     private volatile String name = "";
     private volatile String sha = "";
     private volatile long size = 0L;
@@ -82,10 +83,10 @@ final class Updater {
         live = this;
     }
 
-    /** Called every time the app is opened, and only then (force: the user asked). */
-    void check(final boolean force) {
+    /** Called every time the app is opened, and only then. */
+    void check() {
         if (busy()) { tell(); return; }
-        if (force) set("checking");
+        if (code <= 0L) set("checking");      // (one already found stays offered)
         work.execute(new Runnable() {
             @Override public void run() {
                 if (busy()) return;
@@ -103,7 +104,7 @@ final class Updater {
                     }
                 } catch (Exception e) {
                     // No connection, most likely. An update already found stays found.
-                    if (code > 0L) set("ready"); else set(force ? "offline" : "none");
+                    set(code > 0L ? "ready" : "offline");
                 }
             }
         });

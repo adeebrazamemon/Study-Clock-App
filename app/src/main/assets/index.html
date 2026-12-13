@@ -691,6 +691,8 @@
     margin:-6px -6px 0;padding:6px 6px 0}
   .appinfo{margin-top:16px;padding-top:12px;border-top:1px solid var(--line)}
   .appinfo .hint{margin:0 0 4px}
+  .updline:not([hidden]){display:flex;align-items:baseline;gap:12px}
+  .updline.new{color:var(--ink)}
   /* "Add a category first": a gentle note at the top of Categories. */
   .cat-ask{margin:0 0 12px;padding:10px 13px;border-radius:10px;font-size:13.5px;line-height:1.45;
     background:var(--focus-soft);color:var(--focus-text);border:1px solid color-mix(in srgb,var(--focus) 35%,transparent)}
@@ -1455,9 +1457,9 @@
          updated -- bump this alongside build.gradle's versionName. -->
     <div class="appinfo">
       <p class="hint" id="appversion">App version 4.9.2</p>
+      <p class="hint updline" id="upd-line" hidden><span id="upd-s" role="status"></span><button type="button" class="linklike" id="upd-set" hidden></button></p>
       <a class="linklike" id="dl-apk"
          href="https://github.com/adeebrazamemon/Study-Clock-App/releases/latest/download/app-debug.apk">Download the Android app (APK)</a>
-      <button type="button" class="linklike" id="upd-check" hidden>Check for updates</button>
     </div>
   </div>
   </div>
@@ -10786,36 +10788,34 @@ window.__nativeResume = function(opened){ adoptNativeState(); if(opened) lookFor
    Every time it's opened, and only then, it looks for a newer build
    (Updater.java does the looking, fetching and installing, and tells __update
    how it's going). "Later" is until it's next opened. It only asks while no
-   timer is running: updating closes the app for a moment. */
-var upd = {state:"none"}, updLater = 0, updAsked = false, updShown = "";
-function lookForUpdate(){ if(!NATIVE || !window.AndroidTimer.checkUpdate) return; updLater = 0; showUpdate(); window.AndroidTimer.checkUpdate(false); }
-window.__update = function(u){ upd = u || {state:"none"}; showUpdate(); };
+   timer is running: updating closes the app for a moment. Settings always say
+   how it stands, under the version number. */
+var upd = {state:"checking"}, updLater = 0, updShown = "";
+function lookForUpdate(){ if(!NATIVE || !window.AndroidTimer.checkUpdate) return; updLater = 0; showUpdate(); window.AndroidTimer.checkUpdate(); }
+window.__update = function(u){ upd = u; showUpdate(); };
 function showUpdate(){
   if(!NATIVE) return;
   var s = upd.state, busy = s === "loading" || s === "installing", show = !running && (busy || s === "failed" || (s === "ready" && updLater !== upd.code));
-  var key = [s, upd.pct, show, updAsked].join("|"); if(key === updShown) return; updShown = key;
+  var key = [s, upd.pct, show].join("|"); if(key === updShown) return; updShown = key;
   document.getElementById("upd").hidden = !show;
   document.getElementById("upd").classList.toggle("busy", busy);
   document.getElementById("upd-t").textContent = s === "loading" ? "Downloading " + (upd.pct || 0) + "%" : s === "installing" ? "Installing\u2026"
     : s === "failed" ? "Couldn't update" : "A newer version is available";
   document.getElementById("upd-go").textContent = s === "failed" ? "Try again" : "Update";
   document.getElementById("upd-go").hidden = document.getElementById("upd-later").hidden = busy;
-  var b = document.getElementById("upd-check");
-  b.disabled = busy || s === "checking";
-  b.textContent = s === "checking" ? "Checking\u2026" : s === "offline" ? "No connection" : s === "loading" ? "Downloading " + (upd.pct || 0) + "%"
-    : s === "installing" ? "Installing\u2026" : s === "failed" ? "Couldn't update. Try again" : s === "ready" || s === "allow" ? "Update now"
-    : updAsked ? "Up to date" : "Check for updates";
+  var go = s === "ready" || s === "allow" || s === "failed", b = document.getElementById("upd-set");
+  document.getElementById("upd-s").textContent = busy ? document.getElementById("upd-t").textContent : s === "failed" ? "Couldn't update"
+    : go ? "Update available" : s === "checking" ? "Checking for updates\u2026" : s === "offline" ? "Couldn't check for updates" : "Up to date";
+  document.getElementById("upd-line").classList.toggle("new", go);
+  b.hidden = !go; b.textContent = document.getElementById("upd-go").textContent;
 }
 if(NATIVE && window.AndroidTimer.checkUpdate){
   document.getElementById("dl-apk").hidden = true;
-  document.getElementById("upd-check").hidden = false;
-  document.getElementById("upd-go").addEventListener("click", function(){ window.AndroidTimer.installUpdate(); });
+  document.getElementById("upd-line").hidden = false;
+  showUpdate();
+  ["upd-go","upd-set"].forEach(function(id){ document.getElementById(id).addEventListener("click", function(){ window.AndroidTimer.installUpdate(); }); });
   document.getElementById("upd-later").addEventListener("click", function(){ updLater = upd.code; if(upd.state === "failed") upd.state = "ready"; showUpdate(); });
-  document.getElementById("upd-check").addEventListener("click", function(){
-    if(upd.state === "ready" || upd.state === "failed") window.AndroidTimer.installUpdate();
-    else{ updAsked = true; window.AndroidTimer.checkUpdate(true); }
-  });
-  setTimeout(function(){ window.AndroidTimer.checkUpdate(false); }, 1200);
+  setTimeout(function(){ window.AndroidTimer.checkUpdate(); }, 1200);
 }
 window.addEventListener("beforeunload", function(){ save(true); });
 document.addEventListener("visibilitychange", function(){

@@ -454,9 +454,9 @@ public class MainActivity extends AppCompatActivity {
         }
 
         /** Looks for a newer build (see Updater); the answer comes to
-         *  window.__update. now: even if it looked a moment ago. */
+         *  window.__update. */
         @JavascriptInterface
-        public void checkUpdate(boolean now) { updater.check(now); }
+        public void checkUpdate() { updater.check(); }
 
         @JavascriptInterface
         public void installUpdate() { updater.install(); }
