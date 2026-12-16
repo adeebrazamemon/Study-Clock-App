@@ -1054,6 +1054,11 @@
     font-size:12.5px;color:var(--focus-text);background:var(--focus-soft);border:1px solid color-mix(in srgb, var(--focus) 35%, transparent)}
   .mirrornote::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--focus);animation:pulse 1.6s ease-in-out infinite}
   @keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+  /* Nothing running there any more (or not heard from): quiet, and no pulse. */
+  .mirrornote.quiet{color:var(--muted);background:none;border-color:var(--line)}
+  .mirrornote.quiet::before{display:none}
+  .mirrornote .linklike{white-space:nowrap;color:var(--ink)}
+  @media (max-width:480px){#mirrornote-why{display:none}}
 
   /* ---------- motion: small, quick, and off for reduced-motion users ---------- */
   @media (prefers-reduced-motion: no-preference){
@@ -1320,7 +1325,7 @@
           <div class="sc-bar"><i id="sc-bar"></i></div>
           <div class="sc-goal" id="sc-goal"></div>
         </div>
-        <div class="mirrornote" id="mirrornote" hidden></div>
+        <div class="mirrornote" id="mirrornote" hidden><span><span id="mirrornote-t"></span><span id="mirrornote-why" hidden>, when the app closed</span></span><button type="button" class="linklike" id="away-count" hidden></button></div>
         <div class="controls">
           <button class="primary" id="startstop">Start</button>
           <button class="ghost" id="reset">Reset</button>
@@ -6590,7 +6595,7 @@ function save(now){
   if(saveTimer){ clearTimeout(saveTimer); saveTimer = null; }
   if(!now){ saveTimer = setTimeout(function(){ save(true); }, 1500); return; }
   if(!applyingRemote) stampChanges();
-  try{ localStorage.setItem(KEY, JSON.stringify(state)); }
+  try{ localStorage.setItem(KEY, JSON.stringify(state)); if(unsaved){ unsaved = 0; saveLiveTimer(); } keepCopy(true); }
   catch(e){ note("Could not save. Storage may be full or blocked."); }
   pushSync();
 }
@@ -6663,6 +6668,7 @@ function syncPayload(ledger){
   // device whose own clock is off still shows the same second.
   p.run = running ? { dev: DEVICE, n: deviceName(), at: Math.round(runAt + clockOff), mode: mode, sync: 1,
                       end: Math.round(syncNow() + Math.max(0, remaining)*1000), len: blockLen } : null;
+  if(p.run && !NATIVE) p.run.beat = Math.round(syncNow());      // alive right now (the Android app's service runs on while its page sleeps, so it can't say)
   // For measuring this device's clock against the server's (clockSample).
   p.writer = DEVICE;
   p.sent = clockSent = Date.now();
@@ -6678,6 +6684,8 @@ function initSync(){
     fbDb = firebase.firestore();
   }catch(e){ SYNC = false; return; }
 
+  // (kept at hand for the goodbye: see sayPaused)
+  fbAuth.onIdTokenChanged(function(user){ cloudPass = ""; if(user) user.getIdToken().then(function(t){ cloudPass = t; }, function(){}); });
   fbAuth.onAuthStateChanged(function(user){
     syncUser = user;
     renderSyncUI();
@@ -6857,6 +6865,9 @@ function remoteFieldKeys(remote){
    meta.timer -- only deliberate actions (start, pause, reset, ...) decide which
    device is in control, so a phone that wakes up from the background can never
    grab the timer back from the device you're actually using. */
+// The runner writes every 20 seconds (a background tab, every minute). Silent for
+// longer, it has lost its power or only its internet: from here nobody can tell.
+function runSilent(run){ return !!run.beat && Date.now() - runLocal(run, "beat") > 150000; }
 var runAt = 0;      // when this device took control (its latest Start)
 var mirror = null;  // another device's run we're displaying, or null
 var runSegs = [];   // focus time banked since this device's latest Start, as
@@ -7033,7 +7044,7 @@ function applyRemoteState(d){
   var ds = document.getElementById("dlg-settings");
   if(ds && ds.open) fillSettingsInputs();
   applyingRemote = false;
-  if(pushAfterApply){ pushAfterApply = false; pushSync(); }
+  if(pushAfterApply && !pullPending){ pushAfterApply = false; pushSync(); }   // (during the first import: with the next update, right after)
 }
 
 /* Pushes go one at a time: two of this device's own transactions in flight
@@ -7132,6 +7143,11 @@ function renderSyncUI(){
 
 /* ---------- dates ---------- */
 function pad(n){ return n < 10 ? "0"+n : ""+n; }
+// "3:42 PM", or "Tue 3:42 PM" when that wasn't today.
+function clockAtText(ms){
+  var d = new Date(ms), t = d.toLocaleTimeString([], {hour:"numeric", minute:"2-digit"});
+  return key(d) === key(new Date()) ? t : d.toLocaleDateString(undefined, {weekday:"short"}) + " " + t;
+}
 function key(d){ return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate()); }
 function parseKey(k){ var p = k.split("-"); return new Date(+p[0], +p[1]-1, +p[2]); }
 function monthName(y,m){ return new Date(y,m,1).toLocaleDateString(undefined,{month:"long",year:"numeric"}); }
@@ -7196,6 +7212,9 @@ var mode = "focus", running = false, remaining = 25*60, lastTick = 0;
    Lets commitElapsed() be idempotent (see there); rides along in the
    live-timer snapshot so it survives a refresh. */
 var blockCommitted = 0;
+/* How much of that is not in the saved totals yet (they're written every 20
+   seconds, the live timer all the time): after a power cut it's logged again. */
+var unsaved = 0;
 /* Length (seconds) of the block currently in progress, captured when the block
    was created. commitElapsed() works off THIS, not the live focus-length
    setting -- so changing the setting (here or synced from another device)
@@ -7400,12 +7419,12 @@ function endBlock(){
    persisted in the live snapshot, so it survives a refresh). This is what
    makes a plain Pause -- or just leaving and coming back -- credit the time
    with no need to press End block. */
-function commitElapsed(){
+function commitElapsed(at){      // at: when it ended, if that isn't now
   if(!focusLike(mode)) return;
   var elapsed = blockLen - Math.max(0, remaining);
   var add = elapsed - blockCommitted;
   if(add <= 0) return;
-  bankAt(Date.now(), add);
+  bankAt(at || Date.now(), add);
   blockCommitted += add;
   saveLiveTimer();
 }
@@ -7413,7 +7432,7 @@ function commitElapsed(){
    remember it as a segment of this device's run (see removeOverlapSince). */
 function bankAt(endMs, secs){
   var dk = key(new Date(endMs));
-  addSeconds(dk, state.activeCat, secs);
+  addSeconds(dk, state.activeCat, secs); unsaved += secs;
   if(state.activeTask) addTaskSeconds(dk, state.activeTask, secs);
   recordSeg(endMs, secs, dk);
 }
@@ -7442,6 +7461,7 @@ function tick(){
   remaining -= delta;
   if(remaining < 0) remaining = 0;
   commitElapsed();
+  if(!focusLike(mode) && now - liveAt >= 1000) saveLiveTimer();   // (a break banks nothing, but must say it's alive too)
   // save(false) debounces, and since tick fires every 250ms it keeps resetting
   // -- so on its own nothing would persist or sync until the block stops. A
   // periodic full save every 20s keeps localStorage and the cloud current
@@ -7559,10 +7579,67 @@ function nextBlock(){
    seconds count, so it stays correct no matter how long the page was
    actually closed for -- recomputed from wall-clock time on restore,
    not just resumed from a stale countdown. */
+/* A browser writes localStorage to the disk when it likes, up to a minute late,
+   so a power cut could take the last minutes with it (or the whole session, if
+   it had just begun). This second copy goes to the disk at once: everything
+   when it's saved, and the running timer every five seconds. It is only used
+   when, on opening, it turns out to be newer than what localStorage has. */
+var COPY_AT = "studyClock.v1.at", copyDb = null, copyAt = 0, copyWhole = true;
+var keptAt = (function(){ try{ return +localStorage.getItem(COPY_AT) || 0; }catch(e){ return 0; } })();
+function keepCopy(whole){
+  if(whole) copyWhole = true;
+  if(NATIVE) return;
+  try{
+    var now = Date.now(); localStorage.setItem(COPY_AT, now);
+    if(!copyDb || (!whole && running && now - copyAt < 5000)) return;
+    copyAt = now;
+    var tx = copyDb.transaction("copy", "readwrite", { durability:"strict" }), st = tx.objectStore("copy");
+    if(copyWhole) st.put(localStorage.getItem(KEY), "all");
+    copyWhole = false;
+    st.put({ at:now, live:localStorage.getItem(LIVE_KEY) }, "live");
+  }catch(e){ copyWhole = true; }
+}
+// Reads it, puts it back if it's the newer one, then calls then().
+function checkCopy(then){
+  var done = false, t = setTimeout(end, 1500);
+  function end(){ if(done) return; done = true; clearTimeout(t); then(); }
+  if(NATIVE || !window.indexedDB){ end(); return; }
+  try{
+    var rq = indexedDB.open("studyClock.copy", 1);
+    rq.onupgradeneeded = function(){ rq.result.createObjectStore("copy"); };
+    rq.onerror = end;
+    rq.onsuccess = function(){
+      var db = rq.result, st = db.transaction("copy").objectStore("copy"), a = st.get("all"), l = st.get("live");
+      db.onclose = function(){ copyDb = null; };
+      db.onversionchange = function(){ db.close(); copyDb = null; };
+      st.transaction.onabort = end;
+      st.transaction.oncomplete = function(){
+        copyDb = db;
+        if(!done && a.result && l.result && l.result.at > keptAt){
+          try{
+            localStorage.setItem(KEY, a.result);
+            if(l.result.live) localStorage.setItem(LIVE_KEY, l.result.live); else localStorage.removeItem(LIVE_KEY);
+            // forget what the older one said
+            away = mirror = null; running = false; unsaved = blockCommitted = runAt = 0; runSegs = []; remainingByMode = {}; state.activeTask = null;
+            load(); rememberFields();
+            mode = "focus"; setModeClass(mode); remaining = blockLen = modeSeconds(mode); lastTick = Date.now();
+            restoreLiveTimer(true); applyTheme(); renderAll();
+          }catch(e){}
+        }
+        keepCopy(true); end();
+      };
+    };
+  }catch(e){ end(); }
+}
 var LIVE_KEY = "studyClock.v1.live";
-function saveLiveTimer(){
+var liveAt = 0;
+function saveLiveTimer(bye){      // bye: the page is closing
+  liveAt = Date.now();
   try{
     localStorage.setItem(LIVE_KEY, JSON.stringify({
+      bye: bye || undefined,
+      away: away || undefined,
+      uns: unsaved,
       mode: mode,
       running: running,
       committed: blockCommitted,
@@ -7571,11 +7648,12 @@ function saveLiveTimer(){
       pausedRemainingMs: running ? 0 : Math.round(Math.max(0, remaining)*1000),
       seq: liveSeq,        // last service record this page has accounted for...
       sid: liveSid,        // ...in this service instance
-      at: Date.now(),      // when: no more focus time than has really passed since can be credited
+      at: liveAt,          // when: the last moment this page is known to have been alive
       runAt: runAt,
       segs: runSegs,
       mirror: mirror       // whose run this page was following, if any
     }));
+    keepCopy();
   }catch(e){}
 }
 /* Android service bookkeeping: the service numbers every block it finishes on
@@ -7594,11 +7672,12 @@ function ackService(){
 }
 function clearLiveTimer(){
   try{ localStorage.removeItem(LIVE_KEY); }catch(e){}
+  keepCopy(true);
 }
 /* On the Android app, the foreground service is the more authoritative
    source (it kept running even if the WebView didn't); this local
    snapshot is only consulted for a plain web session. */
-function restoreLiveTimer(){
+function restoreLiveTimer(opening){
   if(NATIVE){ adoptNativeState(); return; }
   try{
     var raw = localStorage.getItem(LIVE_KEY);
@@ -7606,11 +7685,14 @@ function restoreLiveTimer(){
     var s = JSON.parse(raw);
     if(!s || !s.mode) return;
     mode = s.mode;
-    blockCommitted = s.committed || 0;
+    blockCommitted = Math.max(0, (s.committed || 0) - (opening ? +s.uns || 0 : 0));
     blockLen = s.len || modeSeconds(mode);
     runAt = s.runAt || 0;
+    away = s.away || null;
     runSegs = Array.isArray(s.segs) ? s.segs : [];
     setModeClass(mode);
+    var left = s.running && s.endTime && (opening || s.bye) ? leftAt(s) : 0;
+    if(left){ stopAt(s, left); return; }
     if(s.running && s.endTime){
       running = true;
       remaining = Math.max(0, (s.endTime - Date.now())/1000);
@@ -7632,6 +7714,95 @@ function restoreLiveTimer(){
     if(running && remaining <= 0){ blockFinished(); }
     save(false);
     renderClock();   // reflect the banked time + new remaining right away
+  }catch(e){}
+}
+
+/* The timer runs only while the app is open (on the web; the Android app has its
+   service). Closing the tab or the browser, the PC switching off, or a crash
+   pauses it at that moment, and the clock says when. Losing the internet does
+   none of that: the page goes on, and catches up with the cloud later. A
+   refresh is back within seconds, so it just carries on. */
+var away = null;      // paused that way: {at, mode, left, gap: seconds it was gone that the block had room for}
+var AWAY_AFTER = 20000;
+function leftAt(s){
+  var at = +s.bye || +s.at || 0;
+  if(!at || at >= s.endTime || Date.now() - at < AWAY_AFTER) return 0;
+  // No goodbye: a power cut or a crash. But a browser short of memory, and any
+  // phone's, puts a page away by itself while you study next to it: carry on.
+  if(!s.bye && (document.wasDiscarded || (window.matchMedia && matchMedia("(pointer: coarse)").matches))) return 0;
+  return at;
+}
+function stopAt(s, at){
+  var gap = (Date.now() - at)/1000;
+  running = false;
+  remaining = Math.min(blockLen, (s.endTime - at)/1000);
+  lastTick = Date.now();
+  commitElapsed(at);
+  // As if it had been paused right then: a device that took over since keeps it.
+  if(!state.meta) state.meta = {};
+  state.meta.timer = Math.max(state.meta.timer || 0, at + clockOff);
+  pushAfterApply = true;
+  away = { at:at, mode:mode, left:remaining, gap:Math.min(remaining, gap) };
+  if(mode === "lockin"){      // has no pause: it ended
+    away.run = { left:remaining, committed:blockCommitted, len:blockLen, last:+state.settings.lockLast || 0, best:+state.settings.lockBest || 0 };
+    lockInEnded(blockCommitted);
+    remaining = blockLen = modeSeconds(mode); blockCommitted = 0;
+    away.left = remaining;
+  }
+  saveLiveTimer(); save(true); renderClock();
+}
+// "Count the 25 min": you were studying all along. It goes on from there.
+function countAway(){
+  var a = away; if(!a || running || mirror) return;
+  away = null;
+  if(a.run){ remaining = a.run.left; blockCommitted = a.run.committed; blockLen = a.run.len; state.settings.lockLast = a.run.last; state.settings.lockBest = a.run.best; }
+  remaining = Math.max(0, remaining - a.gap);
+  runAt = lastTick = lastRunSave = Date.now(); runSegs = [];
+  running = true;
+  commitElapsed(a.at + a.gap*1000);
+  touchTimer();
+  if(remaining <= 0) blockFinished();
+  nativeSync(); save(true); renderAll();
+}
+window.addEventListener("pagehide", function(){
+  if(NATIVE || !running) return;
+  var now = Date.now();
+  remaining = Math.max(0, remaining - Math.max(0, now - lastTick)/1000); lastTick = now;
+  commitElapsed(); save(true); saveLiveTimer(now); sayPaused(now);
+});
+// Back to a page the browser had kept (the Back button).
+window.addEventListener("pageshow", function(e){
+  if(!e.persisted || NATIVE || !running) return;
+  restoreLiveTimer();
+  if(running){ touchTimer(); saveLiveTimer(); save(true); }
+});
+/* Tell the other devices as the page closes. The usual way takes longer than
+   there is, so this is one small write sent on its own, which the browser
+   finishes after the page is gone. If it was only a refresh, the page takes
+   the timer back as soon as it has read this (see applyRemoteTimer). */
+var cloudPass = "";
+function sayPaused(now){
+  if(!SYNC || !syncUser || !cloudPass || pullPending || navigator.onLine === false) return;
+  var over = mode === "lockin";
+  cloudPatch("users", { run:null, "meta.timer":now + clockOff,
+    timer:{ mode:mode, remaining:over ? modeSeconds(mode) : Math.ceil(remaining), committed:over ? 0 : blockCommitted, len:over ? modeSeconds(mode) : blockLen } });
+  if(frOn()) cloudPatch("boards", { live:undefined, until:undefined });      // (undefined: taken out)
+}
+function cloudPatch(where, set){
+  function val(v){
+    if(v === null) return { nullValue:null };
+    if(typeof v === "object"){ var f = {}; for(var k in v) f[k] = val(v[k]); return { mapValue:{ fields:f } }; }
+    return typeof v === "number" ? (Number.isInteger(v) ? { integerValue:String(v) } : { doubleValue:v }) : { stringValue:String(v) };
+  }
+  var fields = {}, q = ["currentDocument.exists=true"];
+  Object.keys(set).forEach(function(k){
+    q.push("updateMask.fieldPaths=" + k); if(set[k] === undefined) return;
+    var p = k.split("."); if(p[1]){ var m = {}; m[p[1]] = set[k]; fields[p[0]] = val(m); } else fields[k] = val(set[k]);
+  });
+  try{
+    fetch("https://firestore.googleapis.com/v1/projects/" + firebaseConfig.projectId + "/databases/(default)/documents/" + where + "/" + syncUser.uid + "?" + q.join("&"), {
+      method:"PATCH", keepalive:true, headers:{ "Authorization":"Bearer " + cloudPass, "Content-Type":"application/json" }, body:JSON.stringify({ fields:fields })
+    }).catch(function(){});
   }catch(e){}
 }
 
@@ -8146,9 +8317,17 @@ function renderClock(){
   // Another device is running the timer: say so, and leave only "Continue
   // here" (Reset/End would act on a block this device isn't running).
   // (Written only when something actually changes -- this runs every second.)
-  var mn = document.getElementById("mirrornote");
-  if(mirror) setText(mn, "Running on " + (mirror.n || "your other device"));
-  if(mn.hidden !== !mirror) mn.hidden = !mirror;
+  var mn = document.getElementById("mirrornote"), mc = document.getElementById("away-count"), mq = !mirror || runSilent(mirror);
+  if(away && (running || mirror || mode !== away.mode || Math.abs(remaining - away.left) > 1.5)) away = null;   // moved on since
+  if(mirror) setText(document.getElementById("mirrornote-t"), mq ? "Last heard from " + (mirror.n || "your other device") + " at " + clockAtText(runLocal(mirror, "beat"))
+    : "Running on " + (mirror.n || "your other device"));
+  else if(away) setText(document.getElementById("mirrornote-t"), (lock ? "Ended" : "Paused") + " at " + clockAtText(away.at));
+  var why = document.getElementById("mirrornote-why"); if(why.hidden !== !!(mirror || !away)) why.hidden = !!(mirror || !away);
+  var mcOn = !mirror && !!away && focusLike(mode) && away.gap >= 60;
+  if(mcOn) setText(mc, "Count the " + fmtDur(away.gap));
+  if(mc.hidden !== !mcOn) mc.hidden = !mcOn;
+  if(mn.classList.contains("quiet") !== mq) mn.classList.toggle("quiet", mq);
+  if(mn.hidden !== !(mirror || away)) mn.hidden = !(mirror || away);
   var rs = document.getElementById("reset");
   if(rs.hidden !== !!mirror) rs.hidden = !!mirror;
   var eb = document.getElementById("endblock"), ebShow;
@@ -11043,6 +11222,7 @@ if(NATIVE && window.AndroidTimer.checkUpdate){
   document.getElementById("upd-later").addEventListener("click", function(){ updLater = upd.code; if(upd.state === "failed") upd.state = "ready"; showUpdate(); });
   setTimeout(function(){ window.AndroidTimer.checkUpdate(); }, 1200);
 }
+document.getElementById("away-count").addEventListener("click", countAway);
 window.addEventListener("beforeunload", function(){ save(true); });
 document.addEventListener("visibilitychange", function(){
   if(document.hidden) save(true); else restoreLiveTimer();
@@ -11067,14 +11247,14 @@ function updateWakeLock(){
 /* ---------- go ---------- */
 load();
 rememberFields();   // baseline, so the very first local change gets stamped
-initSync();
+checkCopy(initSync);   // (the cloud waits until it's clear what this device last knew)
 var now0 = new Date();
 viewY = now0.getFullYear(); viewM = now0.getMonth();
 selectedDay = key(now0);   // the ring starts on today and follows the selection
 remaining = modeSeconds("focus");
 blockLen = modeSeconds("focus");
 lastTick = Date.now();
-restoreLiveTimer(); // overrides the defaults above if a block is already running
+restoreLiveTimer(true); // overrides the defaults above if a block is already running
 applyTheme();
 renderAll();
 showPage("clock");
