@@ -1150,14 +1150,11 @@
   .sclock::after{content:"";position:absolute;z-index:-1;inset:-70px -90px;background:radial-gradient(closest-side,rgba(8,10,20,.32),rgba(8,10,20,.27) 30%,rgba(8,10,20,.16) 55%,rgba(8,10,20,.05) 80%,rgba(8,10,20,0));opacity:var(--sc-s,0);pointer-events:none}
   .thin .sclock .sc-t{font-weight:300}
   .thin .sclock .sc-lbl,.thin .sclock .sc-goal{font-weight:600}
-  /* A small grip, there when its buttons are: the card can be picked up. */
-  .sclock::before{content:"";position:absolute;left:50%;top:9px;width:34px;height:4px;margin-left:-17px;border-radius:2px;background:#fff;opacity:0;transition:opacity .25s}
-  .clockwrap:hover .sclock::before,body.touched .sclock::before,body.cardedit .sclock::before,body.carddrag .sclock::before{opacity:.42}
   body.carddrag,body.carddrag .sclock{cursor:grabbing !important}
   body.carddrag .sclock{transform:scale(1.025)}
   body.scene.fs.sc-min.carddrag .controls button,body.scene.fs.sc-min .landing .controls button{opacity:0 !important}
-  /* Where it would land. */
-  .cardspot{position:fixed;left:0;top:0;border-radius:22px;pointer-events:none;opacity:0;background:rgba(255,255,255,.10);border:1.5px solid rgba(255,255,255,.60);box-shadow:0 0 0 1px rgba(0,0,0,.10),inset 0 0 0 1px rgba(0,0,0,.06);transition:opacity .2s}
+  /* Where it would land. (Never part of a page's fade-in: that would show it.) */
+  .cardspot{position:fixed;left:0;top:0;border-radius:22px;pointer-events:none;opacity:0;background:rgba(255,255,255,.10);border:1.5px solid rgba(255,255,255,.60);box-shadow:0 0 0 1px rgba(0,0,0,.10),inset 0 0 0 1px rgba(0,0,0,.06);transition:opacity .2s;animation:none !important}
   .cardspot.on{opacity:1;transition:opacity .2s,transform .22s cubic-bezier(.2,.8,.2,1)}
   .sclock .sc-lbl{font-size:12.5px;letter-spacing:.16em;text-transform:uppercase}
   .sclock .sc-t{font-size:clamp(56px,9vh,80px);font-weight:200;font-variant-numeric:tabular-nums;line-height:1.1;margin:6px 0 14px;letter-spacing:.01em}
