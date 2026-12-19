@@ -11011,7 +11011,8 @@ document.getElementById("monthlabel").addEventListener("click", function(){
   selectedDay = null; renderCalendar(); renderBreakdown();
 });
 Array.prototype.forEach.call(document.querySelectorAll("#tabs button"), function(b){
-  b.addEventListener("click", function(){ showPage(b.getAttribute("data-page")); });
+  // (the page already open: nothing to do, and no fading in again)
+  b.addEventListener("click", function(){ var p = b.getAttribute("data-page"); if(p !== page) showPage(p); });
 });
 /* Overview calendar from the keyboard: arrows move a day (up/down a week),
    crossing into the next/previous month as needed; Home jumps to today;
