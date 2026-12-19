@@ -1155,6 +1155,7 @@
   body.scene.fs.sc-min.carddrag .controls button,body.scene.fs.sc-min .landing .controls button{opacity:0 !important}
   /* Where it would land. (Never part of a page's fade-in: that would show it.) */
   .cardspot{position:fixed;left:0;top:0;border-radius:22px;pointer-events:none;opacity:0;background:rgba(255,255,255,.10);border:1.5px solid rgba(255,255,255,.60);box-shadow:0 0 0 1px rgba(0,0,0,.10),inset 0 0 0 1px rgba(0,0,0,.06);transition:opacity .2s;animation:none !important}
+  body:not(.fs) .cardspot{display:none}
   .cardspot.on{opacity:1;transition:opacity .2s,transform .22s cubic-bezier(.2,.8,.2,1)}
   .sclock .sc-lbl{font-size:12.5px;letter-spacing:.16em;text-transform:uppercase}
   .sclock .sc-t{font-size:clamp(56px,9vh,80px);font-weight:200;font-variant-numeric:tabular-nums;line-height:1.1;margin:6px 0 14px;letter-spacing:.01em}
@@ -9146,7 +9147,7 @@ function cardLift(h){
   if(cardWrap.getAnimations) cardWrap.getAnimations().forEach(function(a){ a.cancel(); });      // caught in mid-air
   home = cardMid(); h.ox = now[0] - home[0]; h.oy = now[1] - home[1]; h.home = home; h.spots = []; h.at = null;
   for(x = 0; x < 3; x++) for(y = 0; y < 3; y++) if(x === 1 || cardWide()){ cardPut(x, y); r = cardEl.getBoundingClientRect(); h.spots.push({x:x, y:y, l:r.left, t:r.top, c:cardMid(r)}); h.w = r.width; h.h = r.height; }
-  cardPlace(); h.on = true; document.body.classList.add("carddrag");
+  cardPlace(); h.on = true; document.body.classList.add("carddrag"); clearTimeout(cardDrop.t);
   cardSpot.style.width = h.w + "px"; cardSpot.style.height = h.h + "px";
   try{ cardEl.setPointerCapture(h.id); }catch(e){}
 }
@@ -9167,6 +9168,9 @@ function cardDrop(cancel){
   var from = cardMid();
   if(!cancel && h.at){ if(cardWide()) card.x = h.at.x; card.y = h.at.y; cardSave(); }
   cardWrap.style.transform = ""; document.body.classList.remove("carddrag"); cardSpot.classList.remove("on");
+  // (and once it has faded, nothing of the outline is left where it was: off to one
+  // side it would make the page wider than the window)
+  clearTimeout(cardDrop.t); cardDrop.t = setTimeout(function(){ cardSpot.removeAttribute("style"); }, 250);
   cardPlace(); cardGlide(from);
 }
 function cardNudge(k){
